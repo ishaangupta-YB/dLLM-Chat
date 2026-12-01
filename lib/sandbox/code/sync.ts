@@ -68,8 +68,8 @@ export async function syncMirrorToSandbox(sandbox: Sandbox, files: Record<string
 
 /**
  * Read the template's source files (src/**, index.html, package.json,
- * vite.config.ts, tsconfig*.json) and emit them as `file` events, except
- * those the mirror already has with the same content.
+ * vite.config.ts, tsconfig*.json) and emit them as `file` events for paths
+ * the mirror does not have (the mirror wins; it was just written back).
  */
 export async function emitSourceSnapshot(
   sandbox: Sandbox,
@@ -77,7 +77,7 @@ export async function emitSourceSnapshot(
   emit: (e: ChatStreamEvent) => void,
 ): Promise<string[]> {
   const { files } = await walkProject(sandbox, '', VITE_LIMITS.listMaxEntries);
-  const picked = files.filter((f) => isSnapshotPath(f.path)).slice(0, VITE_LIMITS.snapshotMaxFiles);
+  const picked = files.filter((f) => isSnapshotPath(f.path) && !Object.hasOwn(mirror, f.path)).slice(0, VITE_LIMITS.snapshotMaxFiles);
   const emitted: string[] = [];
   let total = 0;
   for (const f of picked) {
@@ -91,7 +91,6 @@ export async function emitSourceSnapshot(
     if (!validateContent(content).ok) continue;
     total += byteLength(content);
     if (total > VITE_LIMITS.snapshotMaxBytes) break;
-    if (mirror[f.path] === content) continue;
     emit({ t: 'file', path: f.path, content });
     emitted.push(f.path);
   }

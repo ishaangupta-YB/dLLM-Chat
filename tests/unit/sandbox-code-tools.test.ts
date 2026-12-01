@@ -292,7 +292,7 @@ describe('mirror sync', () => {
       'public/vite.svg': '<svg/>',
     });
     const events: ChatStreamEvent[] = [];
-    const emitted = await emitSourceSnapshot(fake.sandbox as never, { 'src/main.tsx': 'main' }, (e) => events.push(e));
+    const emitted = await emitSourceSnapshot(fake.sandbox as never, { 'src/main.tsx': 'other' }, (e) => events.push(e));
     expect(emitted.sort()).toEqual(['index.html', 'package.json', 'src/App.tsx', 'tsconfig.app.json']);
     expect(events).toContainEqual({ t: 'file', path: 'src/App.tsx', content: 'app' });
   });
