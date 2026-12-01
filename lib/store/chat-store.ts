@@ -190,7 +190,7 @@ export const useChatStore = create<ChatState>()(
           return {
             conversations: {
               ...s.conversations,
-              [conversationId]: touch(c, { project: { files, activeFile, version: project.version + 1 } }),
+              [conversationId]: touch(c, { project: { ...project, files, activeFile, version: project.version + 1 } }),
             },
           };
         }),
@@ -380,6 +380,8 @@ function sanitizeTools(raw: unknown): ToolSettings {
     utilities: typeof t.utilities === 'boolean' ? t.utilities : d.utilities,
     mcp,
     customMcp,
+    browser: t.browser === true,
+    desktop: t.desktop === true,
   };
 }
 
@@ -397,6 +399,7 @@ function sanitizeConversation(raw: unknown): Conversation | null {
       id: typeof m.id === 'string' ? m.id : nanoid(12),
       createdAt: typeof m.createdAt === 'number' ? m.createdAt : now(),
     };
+    sanitizeV3Fields(msg);
     // A message still marked pending was interrupted by a reload.
     if (msg.pending) {
       msg.pending = false;
@@ -419,18 +422,70 @@ function sanitizeConversation(raw: unknown): Conversation | null {
   };
 }
 
+const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+
+/** v3 message fields from untrusted JSON: shape-check, cap, drop screenshots and stale approvals. */
+function sanitizeV3Fields(msg: ChatMessage): void {
+  const m = msg as unknown as Record<string, unknown>;
+  const approvals = Array.isArray(m.approvals) ? m.approvals : [];
+  msg.approvals = approvals
+    .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && typeof (a as { id?: unknown }).id === 'string')
+    .slice(0, 10)
+    .map((a) => {
+      const status = a.status === 'approved' || a.status === 'declined' ? a.status : 'expired';
+      return {
+        id: str(a.id, 80)!,
+        toolName: str(a.toolName, 64) ?? 'tool',
+        title: str(a.title, 200) ?? 'Action',
+        detail: str(a.detail, 2000) ?? '',
+        risk: a.risk === 'high' || a.risk === 'medium' ? a.risk : 'low',
+        // Tokens expire after 10 minutes; a reloaded pending card can no longer resume.
+        approvalToken: '',
+        status,
+      };
+    });
+  if (!msg.approvals.length) delete msg.approvals;
+  const runs = Array.isArray(m.agentRuns) ? m.agentRuns : [];
+  msg.agentRuns = runs
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string')
+    .slice(0, 20)
+    .map((r) => ({
+      id: str(r.id, 80)!,
+      name: r.name === 'computer' || r.name === 'code' ? r.name : 'browser',
+      task: str(r.task, 300),
+      status: 'done',
+      summary: str(r.summary, 2000),
+      startedAt: typeof r.startedAt === 'number' ? r.startedAt : now(),
+      endedAt: typeof r.endedAt === 'number' ? r.endedAt : undefined,
+    }));
+  if (!msg.agentRuns.length) delete msg.agentRuns;
+  msg.sandboxId = typeof m.sandboxId === 'string' && /^[a-z0-9]{8,40}$/.test(m.sandboxId) ? m.sandboxId : undefined;
+  if (!msg.sandboxId) delete msg.sandboxId;
+  const logs = Array.isArray(m.logs) ? m.logs : [];
+  msg.logs = logs
+    .filter((l): l is { stream: unknown; v: unknown } => !!l && typeof l === 'object')
+    .slice(-200)
+    .map((l) => ({ stream: l.stream === 'stderr' ? ('stderr' as const) : ('stdout' as const), v: str(l.v, 4096) ?? '' }));
+  if (!msg.logs.length) delete msg.logs;
+}
+
 function sanitizeProject(raw: unknown): CodeProject {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<CodeProject>;
   const files: Record<string, string> = {};
   if (p.files && typeof p.files === 'object') {
-    for (const [k, v] of Object.entries(p.files).slice(0, 50)) {
-      if (typeof v === 'string' && /^[\w.\-/]{1,120}$/.test(k) && !k.includes('..')) files[k] = v;
+    for (const [k, v] of Object.entries(p.files).slice(0, 200)) {
+      if (typeof v === 'string' && /^[\w.\-/@]{1,160}$/.test(k) && !k.includes('..')) files[k] = v;
     }
   }
+  const sb = p.sandbox as { id?: unknown; token?: unknown } | undefined;
   return {
     files,
     activeFile: typeof p.activeFile === 'string' && files[p.activeFile] !== undefined ? p.activeFile : Object.keys(files)[0],
     version: typeof p.version === 'number' ? p.version : 0,
+    engine: p.engine === 'vite' ? 'vite' : 'html',
+    ...(sb && typeof sb.id === 'string' && /^[a-z0-9]{8,40}$/.test(sb.id) && typeof sb.token === 'string' && /^[A-Za-z0-9_-]{20,128}$/.test(sb.token)
+      ? { sandbox: { id: sb.id, token: sb.token } }
+      : {}),
   };
 }
 

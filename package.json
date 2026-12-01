@@ -9,9 +9,11 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test --trace off"
+    "test:e2e": "playwright test --trace off",
+    "templates:build": "node --experimental-strip-types scripts/build-templates.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/lang-css": "^6.3.1",
@@ -28,6 +30,7 @@
     "@codemirror/legacy-modes": "^6.5.5",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
+    "@e2b/claude-toolsets": "0.0.4",
     "@e2b/desktop": "2.5.0",
     "@modelcontextprotocol/client": "^2.4.0",
     "@radix-ui/react-dialog": "^1.1.15",
