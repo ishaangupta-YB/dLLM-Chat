@@ -1,0 +1,9 @@
+{
+  "name": "bdrv",
+  "private": true,
+  "version": "3.0.0",
+  "description": "dLLM Chat in-sandbox browser driver",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
