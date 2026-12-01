@@ -18,10 +18,24 @@ const EMPTY: ChatMessage[] = [];
 export function ComputerSidePanel() {
   const conversationId = useSandboxStore((s) => s.panelConversationId);
   const closePanel = useSandboxStore((s) => s.closePanel);
+  // The panel opens from several places (live card, badge) without a Radix
+  // trigger, so remember what had focus and return it on close.
+  const returnFocus = useRef<HTMLElement | null>(null);
   return (
     <Sheet open={!!conversationId} onOpenChange={(o) => !o && closePanel()}>
       <SheetContent
         side="right"
+        onOpenAutoFocus={() => {
+          returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(e) => {
+          const el = returnFocus.current;
+          returnFocus.current = null;
+          if (el?.isConnected) {
+            e.preventDefault();
+            el.focus({ preventScroll: true });
+          }
+        }}
         data-testid="computer-panel"
         className="w-full gap-0 p-0 sm:max-w-[min(56rem,calc(100vw-4rem))]"
       >
