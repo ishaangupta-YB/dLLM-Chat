@@ -17,6 +17,9 @@ const csp = [
   `connect-src 'self' blob: https://api.elevenlabs.io${isDev ? ' ws: wss:' : ''}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
+  // Live previews and desktop streams run on E2B sandbox hosts; 'self' keeps
+  // the same-origin preview-frame and the SANDBOX_MOCK pages working.
+  "frame-src 'self' https://*.e2b.app",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -35,9 +38,10 @@ const nextConfig: NextConfig = {
     return [
       {
         // Every route except the sandboxed coding-agent preview document
-        // (app/preview-frame/route.ts), which sends its own CSP and must be
+        // (app/preview-frame/route.ts) and the SANDBOX_MOCK stand-in pages
+        // (app/sandbox-mock/*), which send their own CSP and must be
         // frameable by this origin.
-        source: '/((?!preview-frame$).*)',
+        source: '/((?!preview-frame$|sandbox-mock/).*)',
         headers: [
           {
             key: 'Content-Security-Policy',
