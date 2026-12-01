@@ -100,6 +100,11 @@ export async function runBrowserAgent(opts: BrowserAgentOptions): Promise<Browse
   const policy = opts.policy ?? createBrowserPolicy({ desktop: opts.desktop, sandboxId: opts.sandboxId });
   const startUrl = opts.startUrl ? normalizeUrl(opts.startUrl) : null;
 
+  // Extend the desktop's idle timer at the start of every run.
+  await Promise.resolve()
+    .then(() => opts.touch())
+    .catch(() => {});
+
   // Domains named in the task or start URL are allowed without asking.
   await policy.allowed.add(domainsIn(`${opts.task}\n${startUrl ?? ''}`)).catch(() => {});
 
@@ -119,6 +124,9 @@ export async function runBrowserAgent(opts: BrowserAgentOptions): Promise<Browse
     if (g.ok) {
       await policy.recordNavigation({ tool: `${BROWSER_TOOL_PREFIX}goto`, requestedUrl: startUrl, finalUrl: g.url as string }, false).catch(() => {});
       const snap = await runDriver(opts.desktop, { cmd: 'snapshot' });
+      if (snap.ok && typeof snap.url === 'string' && /^https?:\/\//i.test(snap.url)) {
+        state.sources.push({ url: snap.url.slice(0, 2048), title: String(snap.title ?? '').slice(0, 200) || snap.url.slice(0, 200) });
+      }
       task += `\n\nCurrent page:\n${formatSnapshot(snap)}`;
     } else {
       task += `\n\n(Opening ${startUrl} failed: ${g.error}. Try another way.)`;
