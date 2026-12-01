@@ -38,6 +38,8 @@ interface SandboxState {
   /** Conversation whose desktop is shown in the side panel (null: closed). */
   panelConversationId: string | null;
   takeover: TakeoverState | null;
+  /** Approval screenshots by approval id (kept out of localStorage). */
+  screenshots: Record<string, string>;
 
   /** Insert or replace a ref (from a `sandbox` event with a token, or /create). */
   setRef: (conversationId: string, ref: SandboxRef) => void;
@@ -53,6 +55,7 @@ interface SandboxState {
   openPanel: (conversationId: string) => void;
   closePanel: () => void;
   setTakeover: (t: TakeoverState | null) => void;
+  setScreenshot: (approvalId: string, dataUrl: string) => void;
 }
 
 let inflight: Promise<SandboxFeatureStatus | null> | null = null;
@@ -65,6 +68,7 @@ export const useSandboxStore = create<SandboxState>()((set, get) => ({
   statusError: null,
   panelConversationId: null,
   takeover: null,
+  screenshots: {},
 
   setRef: (conversationId, ref) =>
     set((s) => ({
@@ -127,6 +131,14 @@ export const useSandboxStore = create<SandboxState>()((set, get) => ({
   openPanel: (conversationId) => set({ panelConversationId: conversationId }),
   closePanel: () => set({ panelConversationId: null }),
   setTakeover: (takeover) => set({ takeover }),
+  setScreenshot: (approvalId, dataUrl) => {
+    // Only inline images; keep at most 8 in memory.
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(dataUrl)) return;
+    set((s) => {
+      const entries = Object.entries(s.screenshots).slice(-7);
+      return { screenshots: { ...Object.fromEntries(entries), [approvalId]: dataUrl } };
+    });
+  },
 }));
 
 /* --------------------------------------------------------------- helpers */
