@@ -17,7 +17,7 @@ Handoffs between workstreams: `docs/v3/HANDOFF.md`. Reports: `reports/v3/<workst
 - [ ] 2A code sandbox engine: `lib/sandbox/code/**`, `/api/code` vite engine, `components/code-agent/**`, `lib/code-agent/{use-code-agent,workspace-store}.ts`
 - [ ] 2B browser agent + orchestrator: `lib/sandbox/browser/tools.ts`, `lib/agents/{browser-agent,orchestrator}.ts`, `/api/chat` integration (browse, ask_user, resume, sandboxes), `lib/agent/schema.ts`, eval tasks
 - [ ] 2C computer UI: `components/computer/**`, composer pill, empty-state chips, header Live badge, approval card, live card + side panel + take over, `lib/store/sandbox-store.ts`, controller + chat-store handling of v3 events, settings fields
-- [ ] 2D vision computer use: `lib/agents/computer-agent.ts` (`@e2b/claude-toolsets`, BYOK Anthropic), disabled without a key
+- [x] 2D vision computer use (merged; not run against a real Anthropic key): `lib/agents/computer-agent.ts` (`@e2b/claude-toolsets`, BYOK Anthropic), disabled without a key
 
 ## Phase 3 integration (coordinator)
 - [ ] Merge workstreams, full typecheck/lint/unit, e2e with `SANDBOX_MOCK=1`
