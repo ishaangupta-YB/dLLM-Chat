@@ -21,6 +21,16 @@ export const ToolConfigSchema = z
       )
       .max(10)
       .optional(),
-    keys: z.object({ tavily: z.string().max(400).optional() }).optional(),
+    keys: z
+      .object({
+        tavily: z.string().max(400).optional(),
+        /** v3: BYOK Anthropic key for vision computer use (never logged or echoed). */
+        anthropic: z.string().max(400).optional(),
+      })
+      .optional(),
+    /** v3: browser use (E2B desktop, accessibility snapshots). Needs sandbox access. */
+    browser: z.boolean().optional(),
+    /** v3: vision computer use on the desktop. Needs sandbox access and an Anthropic key. */
+    desktop: z.boolean().optional(),
   })
   .optional();
