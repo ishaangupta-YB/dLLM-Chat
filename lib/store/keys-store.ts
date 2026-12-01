@@ -32,7 +32,17 @@ export const useKeysStore = create<KeysState>()(
       skipHydration: true,
       merge: (persisted, current) => {
         const k = ((persisted as Partial<KeysState>)?.keys ?? {}) as ByokKeys;
-        return { ...current, keys: { tavily: clean(k.tavily), elevenlabs: clean(k.elevenlabs), vapi: clean(k.vapi) } };
+        return {
+          ...current,
+          keys: {
+            tavily: clean(k.tavily),
+            elevenlabs: clean(k.elevenlabs),
+            vapi: clean(k.vapi),
+            e2b: clean(k.e2b),
+            sandboxAccess: clean(k.sandboxAccess),
+            anthropic: clean(k.anthropic),
+          },
+        };
       },
     },
   ),

@@ -12,7 +12,7 @@ import type { ChatStreamEvent } from '@/lib/chat/protocol';
 import { createSseParser } from '@/lib/sse';
 import { inceptionFetch } from '@/lib/server/inception';
 import type { MessageUsage, SourceRef } from '@/lib/types';
-import type { AgentMessage, AgentTool } from './types';
+import type { AgentMessage, AgentTool, ApprovalContext } from './types';
 
 export const MAX_TOOL_RESULT_CHARS = 12_000;
 const DISPLAY_CHARS = 1_200;
@@ -28,6 +28,41 @@ export interface RunAgentOptions {
   diffusing?: boolean;
   emit: (e: ChatStreamEvent) => void;
   signal: AbortSignal;
+  /**
+   * v3: when set, tools with an `approval` policy may pause the run. Without
+   * it, any tool that asks for approval is refused (fail closed).
+   */
+  approvals?: ApprovalContext;
+  /**
+   * v3: actions the user already approved or declined (verified by the
+   * route). Executed before the first model call; outcomes are appended to
+   * the last user message so the model can continue.
+   */
+  preApproved?: PreApprovedAction[];
+  /**
+   * v3: rewrite the history before each model call (prepareStep). Used by the
+   * browser subagent to keep only the latest page snapshot. Must not drop the
+   * system message or break assistant/tool pairing.
+   */
+  prepareMessages?: (messages: AgentMessage[], step: number) => AgentMessage[];
+  /** v3: emit finish/usage at the end (default true; subagents pass false). */
+  emitFinish?: boolean;
+}
+
+export interface PreApprovedAction {
+  tool: AgentTool;
+  args: Record<string, unknown>;
+  approved: boolean;
+  title: string;
+}
+
+export interface RunAgentResult {
+  /** Text of the final model step (subagent summaries). */
+  text: string;
+  /** true when the run stopped to wait for an approval. */
+  paused: boolean;
+  usage: MessageUsage;
+  sources: SourceRef[];
 }
 
 interface StreamedCall {
@@ -68,8 +103,8 @@ function errorText(err: unknown): string {
 }
 
 /** Run the agent loop, emitting protocol events. Resolves when finished. */
-export async function runAgent(opts: RunAgentOptions): Promise<void> {
-  const { emit, signal, diffusing = false } = opts;
+export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
+  const { emit, signal, diffusing = false, approvals, emitFinish = true } = opts;
   const tools = opts.tools ?? [];
   const maxSteps = tools.length ? Math.max(1, opts.maxSteps ?? 6) : 1;
   const byName = new Map(tools.map((t) => [t.name, t]));
@@ -77,12 +112,39 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
   const usage: MessageUsage = { promptTokens: 0, completionTokens: 0, reasoningTokens: 0, cachedTokens: 0, serverLatencyMs: 0 };
   const allSources: SourceRef[] = [];
   let finishReason: string | null = null;
+  let lastText = '';
+  let paused = false;
+  const pause = () => {
+    paused = true;
+  };
 
-  for (let step = 1; step <= maxSteps; step++) {
-    if (signal.aborted) return;
+  // Resume: run what the user approved, tell the model what happened.
+  if (opts.preApproved?.length) {
+    const notes: string[] = [];
+    for (const [i, a] of opts.preApproved.entries()) {
+      if (signal.aborted) break;
+      if (!a.approved) {
+        notes.push(`The user DECLINED: ${a.title}. Do not retry it; continue another way or ask the user.`);
+        continue;
+      }
+      const call: StreamedCall = { id: `approved_${i}_${Date.now().toString(36)}`, name: a.tool.name, args: JSON.stringify(a.args) };
+      const r = await runTool(call, new Map([[a.tool.name, a.tool]]), emit, signal, { approvals, pause, skipApproval: true });
+      notes.push(`The user APPROVED: ${a.title}. It was executed. Result:\n${r.content}`);
+      for (const src of r.sources) if (!allSources.some((x) => x.url === src.url)) allSources.push(src);
+    }
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user') as { content: string } | undefined;
+    if (lastUser && notes.length) lastUser.content = `${lastUser.content}\n\n[Approval outcome]\n${notes.join('\n\n')}`;
+  }
+
+  for (let step = 1; step <= maxSteps && !paused; step++) {
+    if (signal.aborted) break;
     if (tools.length) emit({ t: 'step', step });
     const lastStep = step === maxSteps;
 
+    if (opts.prepareMessages) {
+      const next = opts.prepareMessages(messages, step);
+      if (next !== messages) messages.splice(0, messages.length, ...next);
+    }
     const body: Record<string, unknown> = {
       ...opts.request,
       messages,
@@ -169,6 +231,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
       reader.releaseLock();
     }
     finishReason = stepFinish;
+    lastText = stepText;
 
     // Tool calls are detected by presence, not finish_reason (Mercury can
     // report "stop" for forced tool calls).
@@ -185,7 +248,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
       })),
     });
 
-    const results = await Promise.all(runnable.map((c) => runTool(c, byName, emit, signal)));
+    const results = await Promise.all(runnable.map((c) => runTool(c, byName, emit, signal, { approvals, pause })));
     for (const r of results) {
       messages.push({ role: 'tool', tool_call_id: r.id, content: r.content });
       for (const s of r.sources) {
@@ -196,8 +259,12 @@ export async function runAgent(opts: RunAgentOptions): Promise<void> {
     if (fresh.length) emit({ t: 'sources', sources: fresh });
   }
 
-  emit({ t: 'finish', reason: finishReason });
-  emit({ t: 'usage', usage });
+  if (paused) finishReason = 'approval';
+  if (emitFinish) {
+    emit({ t: 'finish', reason: finishReason });
+    emit({ t: 'usage', usage });
+  }
+  return { text: lastText, paused, usage, sources: allSources };
 }
 
 async function runTool(
@@ -205,6 +272,7 @@ async function runTool(
   byName: Map<string, AgentTool>,
   emit: (e: ChatStreamEvent) => void,
   signal: AbortSignal,
+  run: { approvals?: ApprovalContext; pause: () => void; skipApproval?: boolean },
 ): Promise<{ id: string; content: string; sources: SourceRef[] }> {
   const tool = byName.get(call.name);
   let args: Record<string, unknown> = {};
@@ -228,12 +296,48 @@ async function runTool(
     return { id: call.id, content: `Error: ${error}`, sources: [] };
   }
 
+  // v3: approval policy, enforced here so prompts cannot bypass it.
+  if (tool.approval && !run.skipApproval) {
+    let decision;
+    try {
+      decision = await tool.approval(args);
+    } catch {
+      decision = { kind: 'block' as const, message: 'Could not check whether this action is safe.' };
+    }
+    if (decision?.kind === 'block') {
+      emit({ t: 'tool_end', id: call.id, ok: false, error: decision.message });
+      return { id: call.id, content: `Blocked: ${decision.message}`, sources: [] };
+    }
+    if (decision?.kind === 'approve') {
+      if (!run.approvals) {
+        const error = 'This action needs user approval, which is not available here.';
+        emit({ t: 'tool_end', id: call.id, ok: false, error });
+        return { id: call.id, content: `Blocked: ${error}`, sources: [] };
+      }
+      const { request } = decision;
+      const approvalToken = run.approvals.sign(tool.name, JSON.stringify(args), request);
+      emit({
+        t: 'approval',
+        id: call.id,
+        toolName: tool.name,
+        title: request.title,
+        detail: request.detail,
+        risk: request.risk,
+        screenshot: request.screenshot,
+        approvalToken,
+      });
+      emit({ t: 'tool_end', id: call.id, ok: true, result: 'Waiting for your approval.' });
+      run.pause();
+      return { id: call.id, content: 'Paused: waiting for the user to approve this action.', sources: [] };
+    }
+  }
+
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   signal.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), tool.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS);
   try {
-    const result = await tool.execute(args, { signal: controller.signal, emit });
+    const result = await tool.execute(args, { signal: controller.signal, emit, pause: run.pause, approvals: run.approvals });
     const content = truncate(result.content || '(empty result)', MAX_TOOL_RESULT_CHARS);
     emit({
       t: 'tool_end',

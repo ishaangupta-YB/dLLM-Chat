@@ -67,7 +67,7 @@ describe('clinic preset', () => {
     const st = seedClinic(now);
     expect(st.slots).toHaveLength(5 * 3 * 6);
     const tools = Object.fromEntries(clinicTools(st).map((t) => [t.name, t]));
-    const ctx = { signal: new AbortController().signal, emit: () => {} };
+    const ctx = { signal: new AbortController().signal, emit: () => {} , pause: () => {} };
     const run = async (name: string, args: Record<string, unknown>) => JSON.parse((await tools[name].execute(args, ctx)).content);
 
     const slots = await run('list_available_slots', { provider_name: 'Dr. Flossmore', date: '2026-11-30' });

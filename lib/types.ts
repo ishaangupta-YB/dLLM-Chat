@@ -56,6 +56,10 @@ export interface CodeProject {
   activeFile?: string;
   /** Monotonic counter bumped whenever the agent or the user changes files. */
   version: number;
+  /** v3: 'html' (in-browser preview, default) or 'vite' (E2B sandbox, React + Vite). */
+  engine?: 'html' | 'vite';
+  /** v3: the project's code sandbox (persisted so it can be resumed after reload). */
+  sandbox?: { id: string; token: string };
 }
 
 export interface MessageUsage {
@@ -91,6 +95,38 @@ export interface ChatMessage {
   sources?: SourceRef[];
   /** Coding agent: paths written in this turn. */
   filesChanged?: string[];
+  /** v3: approvals requested in this reply (the run stopped at the last one). */
+  approvals?: PendingApproval[];
+  /** v3: subagent runs (browser, computer, code) in this reply. */
+  agentRuns?: AgentRunRecord[];
+  /** v3: sandbox this reply used (id/kind only; tokens live in the sandbox store). */
+  sandboxId?: string;
+  /** v3: Code mode command / dev-server output of this turn (capped). */
+  logs?: { stream: 'stdout' | 'stderr'; v: string }[];
+}
+
+/** v3: an approval card. Persisted without the screenshot. */
+export interface PendingApproval {
+  id: string;
+  toolName: string;
+  title: string;
+  detail: string;
+  risk: 'low' | 'medium' | 'high';
+  screenshot?: string;
+  /** Signed token echoed back on resume. Expires after 10 minutes. */
+  approvalToken: string;
+  status: 'pending' | 'approved' | 'declined' | 'expired';
+}
+
+/** v3: one subagent run shown as a block in the message. */
+export interface AgentRunRecord {
+  id: string;
+  name: 'browser' | 'computer' | 'code';
+  task?: string;
+  status: 'running' | 'done';
+  summary?: string;
+  startedAt: number;
+  endedAt?: number;
 }
 
 export interface Conversation {
@@ -127,6 +163,10 @@ export interface ToolSettings {
   /** Curated MCP servers by id -> enabled. */
   mcp: Record<string, boolean>;
   customMcp: CustomMcpServer[];
+  /** v3: let the chat agent use a real browser (E2B desktop sandbox). */
+  browser?: boolean;
+  /** v3: let the chat agent use the full desktop (vision computer use, needs an Anthropic key). */
+  desktop?: boolean;
 }
 
 /** Bring-your-own keys. Stored only in this browser, sent per request, never persisted server-side. */
@@ -134,6 +174,12 @@ export interface ByokKeys {
   tavily?: string;
   elevenlabs?: string;
   vapi?: string;
+  /** v3: E2B key (sandboxes billed to the user). */
+  e2b?: string;
+  /** v3: access code for the owner's E2B key (SANDBOX_ACCESS_CODE). */
+  sandboxAccess?: string;
+  /** v3: Anthropic key for vision computer use. */
+  anthropic?: string;
 }
 
 export interface ChatSettings {
@@ -164,6 +210,17 @@ export interface ChatRequestBody {
   voice?: boolean;
   /** Agent tools to enable for this request. Omitted = no tools. */
   tools?: ToolRequestConfig;
+  /** v3: conversation id (approval binding, sandbox metadata). */
+  conversationId?: string;
+  /** v3: resume after an approval card. */
+  resume?: ResumeRequest;
+  /** v3: sandboxes this conversation already owns. */
+  sandboxes?: { desktop?: { id: string; token: string }; code?: { id: string; token: string } };
+}
+
+/** v3: echo of approval tokens with the user's decision. */
+export interface ResumeRequest {
+  approvals: { token: string; approved: boolean }[];
 }
 
 /** Tools requested for one /api/chat or /api/code call. */
@@ -179,7 +236,10 @@ export interface ToolRequestConfig {
   /** User-added servers (validated server-side against SSRF) */
   customMcp?: { id: string; name: string; url: string; authHeader?: string }[];
   /** BYOK keys needed by the enabled tools. */
-  keys?: Pick<ByokKeys, 'tavily'>;
+  keys?: Pick<ByokKeys, 'tavily' | 'anthropic'>;
+  /** v3: computer tools: browser (accessibility snapshots, any text model) and desktop (vision). */
+  browser?: boolean;
+  desktop?: boolean;
 }
 
 /** Body accepted by POST /api/code (coding agent). */
@@ -190,6 +250,11 @@ export interface CodeRequestBody {
   /** Current project files sent as context. */
   files: Record<string, string>;
   tools?: ToolRequestConfig;
+  /** v3: 'vite' runs the agent against the project's E2B sandbox. */
+  engine?: 'html' | 'vite';
+  conversationId?: string;
+  resume?: ResumeRequest;
+  sandboxes?: { code?: { id: string; token: string } };
 }
 
 /** Body accepted by POST /api/title. */

@@ -2,6 +2,10 @@
 // The server translates Inception's SSE into these events so the client never
 // needs to know about upstream quirks (append vs replace, usage shape, etc).
 import type { MessageUsage, SourceRef } from '@/lib/types';
+import type { SandboxKind, SandboxStatus } from '@/lib/sandbox/types';
+
+export type ApprovalRisk = 'low' | 'medium' | 'high';
+export type SubAgentName = 'browser' | 'computer' | 'code';
 
 export type ChatStreamEvent =
   /** Append text (streaming mode). */
@@ -27,7 +31,46 @@ export type ChatStreamEvent =
    * Coding agent: a file was written or deleted. content is the full file
    * (omitted when deleted). Emitted when the write_file/edit_file tool runs.
    */
-  | { t: 'file'; path: string; content?: string; deleted?: boolean };
+  | { t: 'file'; path: string; content?: string; deleted?: boolean }
+  /**
+   * v3: a sandbox changed state. token/streamUrl are sent only on the owner's
+   * own stream. The client stores the ref (see lib/sandbox/types.ts SandboxRef).
+   */
+  | {
+      t: 'sandbox';
+      id: string;
+      kind: SandboxKind;
+      status: SandboxStatus;
+      token?: string;
+      previewUrl?: string;
+      streamUrl?: string;
+      expiresAt?: number;
+      message?: string;
+    }
+  /**
+   * v3: the run stopped because a tool needs the user's approval. Resume by
+   * sending the next request with resume.approvals = [{ token, approved }].
+   * approvalToken is HMAC-signed (lib/agent/approval.ts); clients cannot forge it.
+   */
+  | {
+      t: 'approval';
+      id: string;
+      toolName: string;
+      title: string;
+      detail: string;
+      risk: ApprovalRisk;
+      /** data:image/... URL, at most 200 KB. */
+      screenshot?: string;
+      approvalToken: string;
+    }
+  /** v3: subagent boundaries (browser, computer, code) for the UI. */
+  | { t: 'agent'; id: string; name: SubAgentName; status: 'start' | 'end'; summary?: string; task?: string }
+  /** v3: command / dev-server output in Code mode (4 KB per event, 200 per run). */
+  | { t: 'log'; stream: 'stdout' | 'stderr'; v: string };
+
+export const LOG_EVENT_MAX_CHARS = 4096;
+export const LOG_EVENTS_MAX = 200;
+export const APPROVAL_SCREENSHOT_MAX_CHARS = 200_000;
 
 export const encodeEvent = (e: ChatStreamEvent) => JSON.stringify(e) + '\n';
 

@@ -10,7 +10,7 @@ function setup(files: Record<string, string> = {}) {
   const state = { files: { ...files }, changed: [] as string[] };
   const events: ChatStreamEvent[] = [];
   const tools = Object.fromEntries(createFileTools(state).map((t) => [t.name, t]));
-  const ctx = { signal: new AbortController().signal, emit: (e: ChatStreamEvent) => events.push(e) };
+  const ctx = { signal: new AbortController().signal, emit: (e: ChatStreamEvent) => events.push(e) , pause: () => {} };
   const run = (name: string, args: Record<string, unknown>) => tools[name].execute(args, ctx);
   return { state, events, run, tools };
 }
