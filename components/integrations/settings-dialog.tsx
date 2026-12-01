@@ -10,6 +10,7 @@ import {
   EyeOffIcon,
   GlobeIcon,
   KeyRoundIcon,
+  MonitorPlayIcon,
   LoaderCircleIcon,
   MicIcon,
   PlugIcon,
@@ -655,7 +656,7 @@ function KeyField({
 function KeysTab() {
   const clearKeys = useKeysStore((s) => s.clearKeys);
   const { keys } = useByokKeys();
-  const any = !!(keys.tavily || keys.elevenlabs || keys.vapi);
+  const any = !!(keys.tavily || keys.elevenlabs || keys.vapi || keys.e2b || keys.sandboxAccess || keys.anthropic);
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3 rounded-xl border bg-card/60 p-3.5">
@@ -686,6 +687,8 @@ function KeysTab() {
         help="Natural voices and accurate transcription for voice mode. Called directly from your browser."
       />
       <Separator />
+      <SandboxKeys />
+      <Separator />
       <Collapsible>
         <CollapsibleTrigger className="group flex w-full items-center gap-2 text-left text-sm font-medium">
           Advanced
@@ -711,6 +714,46 @@ function KeysTab() {
         </div>
       )}
     </div>
+  );
+}
+
+/** v3: keys for the Computer pill (browser and desktop sandboxes). */
+function SandboxKeys() {
+  return (
+    <section aria-labelledby="sandbox-keys-title" data-testid="sandbox-keys" className="space-y-4">
+      <div>
+        <h3 id="sandbox-keys-title" className="flex items-center gap-2 text-sm font-semibold">
+          <MonitorPlayIcon className="size-4 text-primary" /> Sandbox &amp; computer use
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          The Computer tools run a real browser or desktop in an E2B cloud sandbox. Use the site owner&apos;s sandboxes
+          with an access code, or bring your own keys. Like the keys above, they stay in this browser.
+        </p>
+      </div>
+      <KeyField
+        name="sandboxAccess"
+        label="Sandbox access code"
+        placeholder="Access code"
+        help="Lets you use the site owner's E2B key. Ask the owner for a code."
+      />
+      <KeyField
+        name="e2b"
+        label="E2B API key (optional)"
+        placeholder="e2b_…"
+        help={
+          <>
+            Runs sandboxes on your own E2B account, <span className="font-medium text-foreground">billed to you</span>.
+            Sent only to this app&apos;s sandbox routes.
+          </>
+        }
+      />
+      <KeyField
+        name="anthropic"
+        label="Anthropic API key (optional)"
+        placeholder="sk-ant-…"
+        help="Enables Desktop computer use with a Claude vision model. Browser use works without it."
+      />
+    </section>
   );
 }
 
