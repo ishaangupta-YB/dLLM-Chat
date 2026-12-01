@@ -107,16 +107,16 @@ export class AllowedDomains {
 
   constructor(private desktop: DesktopLike) {}
 
-  async load(): Promise<AllowedState> {
-    if (this.state) return this.state;
-    let raw: unknown = null;
-    try {
-      raw = await this.desktop.files.read(ALLOWED_PATH);
-    } catch {
-      raw = null; // first run: no file yet
+  private loading: Promise<AllowedState> | null = null;
+
+  load(): Promise<AllowedState> {
+    if (!this.loading) {
+      this.loading = this.desktop.files
+        .read(ALLOWED_PATH)
+        .catch(() => null) // first run: no file yet
+        .then((raw) => (this.state = parseAllowed(raw)));
     }
-    this.state = parseAllowed(raw);
-    return this.state;
+    return this.loading;
   }
 
   async isAllowed(url: string): Promise<boolean> {
