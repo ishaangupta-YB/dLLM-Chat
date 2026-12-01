@@ -44,3 +44,6 @@ claude.md
 !.env.example
 /test-results/
 /playwright-report/
+
+# agent worktrees
+.claude/worktrees/
