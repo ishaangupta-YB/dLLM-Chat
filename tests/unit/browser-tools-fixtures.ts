@@ -12,7 +12,8 @@ export function fakeDesktop(handler: (cmd: Cmd) => unknown, opts: { files?: Reco
   const desktop = {
     sandboxId: 'sbxtest0001',
     commands: {
-      run: vi.fn(async (line: string, _o?: { timeoutMs?: number }) => {
+      run: vi.fn(async (line: string, ...rest: [{ timeoutMs?: number }?]) => {
+        void rest;
         lines.push(line);
         if (!/^bdrv [A-Za-z0-9_-]+$/.test(line)) throw new Error(`unsafe command line: ${line}`);
         const cmd = JSON.parse(Buffer.from(line.slice(5), 'base64url').toString('utf8')) as Cmd;
