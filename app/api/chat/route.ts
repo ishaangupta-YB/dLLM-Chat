@@ -160,7 +160,7 @@ export async function POST(req: NextRequest) {
                 ownerHash: owner,
                 conversationId: conv,
                 session: computer.session,
-                tools,
+                tools: [...tools, ...computer.resumeTools],
               });
               for (const w of r.warnings) emit({ t: 'warning', message: w });
               preApproved = r.preApproved;
