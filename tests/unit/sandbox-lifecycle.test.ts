@@ -240,3 +240,22 @@ describe('reaper', () => {
     expect(store().has(desk.ref.id)).toBe(false);
   });
 });
+
+describe('desktop template fallback', () => {
+  it('falls back to stock desktop with a fresh idempotency key', async () => {
+    const calls: Array<{ template: string; idempotencyKey: string }> = [];
+    quota.setBackendForTests({
+      ...mock.mockBackend,
+      async createDesktop(key, o) {
+        calls.push({ template: o.template, idempotencyKey: o.idempotencyKey });
+        if (o.template === 'dllm-desktop') throw new Error("404: template 'dllm-desktop' not found");
+        return mock.mockBackend.createDesktop(key, o);
+      },
+    });
+    const { ref } = await server.createDesktop(A, { conversationId: 'c', requestId: rid() });
+    expect(ref.kind).toBe('desktop');
+    expect(calls.map((c) => c.template)).toEqual(['dllm-desktop', 'desktop']);
+    expect(calls[1].idempotencyKey).not.toBe(calls[0].idempotencyKey);
+    expect(calls[1].idempotencyKey).toMatch(/^[a-z0-9-]+$/);
+  });
+});

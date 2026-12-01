@@ -71,7 +71,9 @@ export function isNotFound(e: unknown): boolean {
 
 export function isTemplateMissing(e: unknown): boolean {
   const msg = String((e as { message?: string })?.message ?? '');
-  return /template\b.*\bnot found/i.test(msg);
+  // Also "tag 'default' does not exist for template ..." while a template's
+  // first build is still running (seen live).
+  return /template\b.*\bnot found/i.test(msg) || /tag\b.*\bdoes not exist for template/i.test(msg);
 }
 
 /** Error text safe for logs: no API keys, bounded length. */

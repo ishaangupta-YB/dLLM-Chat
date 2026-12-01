@@ -166,12 +166,17 @@ export async function createDesktop(
       const preferred = envTemplate || POLICY.desktop.defaultTemplate;
       const useFallback = !envTemplate && Date.now() < desktopFallbackUntil;
       try {
-        desktop = await backend.createDesktop(auth.apiKey, { ...base, template: useFallback ? 'desktop' : preferred });
+        // The fallback template changes the request body, so it needs its own
+        // idempotency key (E2B answers 409 for a reused key; verified live).
+        desktop = await backend.createDesktop(
+          auth.apiKey,
+          useFallback ? { ...base, template: 'desktop', idempotencyKey: `${base.idempotencyKey}-fb` } : { ...base, template: preferred },
+        );
       } catch (e) {
         if (envTemplate || useFallback || !isTemplateMissing(e)) throw e;
         console.warn(`[sandbox] template ${preferred} missing; falling back to stock 'desktop'`);
         desktopFallbackUntil = Date.now() + 10 * 60_000;
-        desktop = await backend.createDesktop(auth.apiKey, { ...base, template: 'desktop' });
+        desktop = await backend.createDesktop(auth.apiKey, { ...base, template: 'desktop', idempotencyKey: `${base.idempotencyKey}-fb` });
       }
     }
   } catch (e) {
