@@ -5,7 +5,7 @@
 // Rendered by components/chat/chat-app.tsx when settings.appMode === 'code'.
 import { useEffect, useState } from 'react';
 import type { Layout } from 'react-resizable-panels';
-import { CodeXmlIcon, FileCode2Icon, MessageSquareIcon, MonitorIcon } from 'lucide-react';
+import { CodeXmlIcon, FileCode2Icon, MessageSquareIcon, MonitorIcon, TerminalSquareIcon } from 'lucide-react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { ensureCodeConversation } from '@/lib/code-agent/use-code-agent';
@@ -97,6 +97,7 @@ function MobileLayout({ conversationId }: { conversationId: string }) {
   const tab = useWorkspaceStore((s) => s.mobileTab);
   const setTab = useWorkspaceStore((s) => s.setMobileTab);
   const streaming = useChatStore((s) => s.streaming?.conversationId === conversationId);
+  const vite = useChatStore((s) => s.conversations[conversationId]?.project?.engine === 'vite');
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="code-agent">
       <div className="flex shrink-0 items-center gap-2 border-border/70 border-b px-3 py-2">
@@ -110,6 +111,7 @@ function MobileLayout({ conversationId }: { conversationId: string }) {
             { value: 'chat', label: 'Chat', icon: <MessageSquareIcon className="size-3.5" /> },
             { value: 'preview', label: 'Preview', icon: <MonitorIcon className="size-3.5" /> },
             { value: 'code', label: 'Code', icon: <FileCode2Icon className="size-3.5" /> },
+            ...(vite ? [{ value: 'logs' as const, label: 'Logs', icon: <TerminalSquareIcon className="size-3.5" /> }] : []),
           ]}
         />
       </div>
@@ -118,7 +120,7 @@ function MobileLayout({ conversationId }: { conversationId: string }) {
       </div>
       <div className={cn('flex min-h-0 flex-1 flex-col', tab === 'chat' && 'hidden')}>
         <WorkspaceToolbar conversationId={conversationId} showTabs={false} />
-        <WorkspaceBody conversationId={conversationId} view={tab === 'code' ? 'code' : 'preview'} />
+        <WorkspaceBody conversationId={conversationId} view={tab === 'chat' ? 'preview' : tab} />
       </div>
     </div>
   );

@@ -5,18 +5,44 @@
 // /api/code with the recent messages and the current project files, streams the
 // reply text, records tool calls, applies `file` events to the project live and
 // snapshots a version when the turn changed files.
+//
+// v3: projects with engine 'vite' run in the owner's E2B sandbox. Requests
+// then carry the sandbox headers, the conversation id, the project's sandbox
+// ref and approval resumes; `sandbox`, `log` and `approval` events update the
+// project ref, the Logs tab and the approval cards.
 import { useCallback } from 'react';
+import { nanoid } from 'nanoid';
 import { toast } from 'sonner';
-import { createNdjsonDecoder } from '@/lib/chat/protocol';
+import { createNdjsonDecoder, LOG_EVENTS_MAX, type ChatStreamEvent } from '@/lib/chat/protocol';
 import { maybeGenerateTitle } from '@/lib/chat/title';
+import { beaconRelease, sandboxHeaders } from '@/lib/sandbox/client-api';
 import { useChatStore } from '@/lib/store/chat-store';
 import { useKeysStore } from '@/lib/store/keys-store';
 import { flushPersist } from '@/lib/store/persist-storage';
-import type { ApiErrorBody, ChatMessage, CodeRequestBody, MessageUsage, SourceRef, ToolCallRecord, ToolRequestConfig } from '@/lib/types';
+import type {
+  ApiErrorBody,
+  ChatMessage,
+  CodeProject,
+  CodeRequestBody,
+  MessageUsage,
+  PendingApproval,
+  ResumeRequest,
+  SourceRef,
+  ToolCallRecord,
+  ToolRequestConfig,
+} from '@/lib/types';
 import { useVersionsStore } from './versions';
+import { useWorkspaceStore } from './workspace-store';
 
 const MAX_CONTEXT_MESSAGES = 24;
 const MAX_CONTEXT_CHARS = 120_000;
+
+export type CodeEngine = 'html' | 'vite';
+
+export const ENGINE_LABEL: Record<CodeEngine, string> = {
+  html: 'In-browser (HTML)',
+  vite: 'Sandbox (React + Vite)',
+};
 
 export interface CodeTurnResult {
   content: string;
@@ -24,6 +50,8 @@ export interface CodeTurnResult {
   error?: string;
   aborted?: boolean;
 }
+
+type LogLine = { stream: 'stdout' | 'stderr'; v: string };
 
 /** Web tools for the coding agent, from the user's tool settings. */
 function codeToolConfig(): ToolRequestConfig | undefined {
@@ -91,7 +119,7 @@ export function ensureCodeConversation(): string {
 }
 
 export function useCodeAgent() {
-  const runTurn = useCallback(async (conversationId: string): Promise<CodeTurnResult> => {
+  const runTurn = useCallback(async (conversationId: string, opts: { resume?: ResumeRequest } = {}): Promise<CodeTurnResult> => {
     const store = useChatStore.getState();
     const conv = store.conversations[conversationId];
     if (!conv) return { content: '', filesChanged: [], error: 'Conversation not found.' };
@@ -99,6 +127,7 @@ export function useCodeAgent() {
     const context = buildCodeContext(conv.messages);
     if (!context.length) return { content: '', filesChanged: [], error: 'Nothing to send.' };
     const files = { ...(conv.project?.files ?? {}) };
+    const engine: CodeEngine = conv.project?.engine === 'vite' ? 'vite' : 'html';
 
     const assistantId = store.appendMessage(conversationId, {
       role: 'assistant',
@@ -120,6 +149,8 @@ export function useCodeAgent() {
     let streamError: string | undefined;
     let toolCalls: ToolCallRecord[] = [];
     let sources: SourceRef[] = [];
+    let approvals: PendingApproval[] = [];
+    let logs: LogLine[] = [];
     const filesChanged: string[] = [];
     let needsSeparator = false;
 
@@ -137,19 +168,22 @@ export function useCodeAgent() {
         toolCalls: toolCalls.length ? toolCalls : undefined,
         sources: sources.length ? sources : undefined,
         filesChanged: filesChanged.length ? [...filesChanged] : undefined,
+        approvals: approvals.length ? approvals : undefined,
+        logs: logs.length ? logs : undefined,
       });
 
     try {
+      const base = {
+        messages: context,
+        model: settings.model,
+        reasoningEffort: settings.reasoningEffort,
+        files,
+        tools: codeToolConfig(),
+      } satisfies CodeRequestBody;
       const res = await fetch('/api/code', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: context,
-          model: settings.model,
-          reasoningEffort: settings.reasoningEffort,
-          files,
-          tools: codeToolConfig(),
-        } satisfies CodeRequestBody),
+        headers: engine === 'vite' ? { 'Content-Type': 'application/json', ...sandboxHeaders() } : { 'Content-Type': 'application/json' },
+        body: JSON.stringify(engine === 'vite' ? viteBody(conversationId, conv.project, base, opts.resume) : base),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(await readError(res));
@@ -206,6 +240,29 @@ export function useCodeAgent() {
           case 'warning':
             toast.warning(e.message);
             break;
+          case 'sandbox':
+            applySandboxEvent(conversationId, e);
+            break;
+          case 'log':
+            logs = [...logs, { stream: e.stream, v: e.v }].slice(-LOG_EVENTS_MAX);
+            writeAgent();
+            break;
+          case 'approval':
+            approvals = [
+              ...approvals.filter((a) => a.id !== e.id),
+              {
+                id: e.id,
+                toolName: e.toolName,
+                title: e.title,
+                detail: e.detail,
+                risk: e.risk,
+                screenshot: e.screenshot,
+                approvalToken: e.approvalToken,
+                status: 'pending',
+              },
+            ];
+            writeAgent();
+            break;
         }
       });
 
@@ -242,7 +299,7 @@ export function useCodeAgent() {
     }
 
     if (rafId !== null) cancelAnimationFrame(rafId);
-    if (!streamError && !content.trim() && !filesChanged.length) {
+    if (!streamError && !content.trim() && !filesChanged.length && !approvals.length) {
       streamError =
         finishReason === 'length'
           ? 'The model used its whole token budget. Try a lower reasoning effort or a smaller change.'
@@ -250,6 +307,9 @@ export function useCodeAgent() {
     }
     if (!content.trim() && filesChanged.length && !streamError) {
       content = `Updated ${filesChanged.join(', ')}.`;
+    }
+    if (!content.trim() && approvals.length && !streamError) {
+      content = 'I need your approval to continue.';
     }
 
     patch({
@@ -295,12 +355,31 @@ export function useCodeAgent() {
     [runTurn],
   );
 
+  /** Approve or decline an approval card; resumes the run with the signed token. */
+  const decide = useCallback(
+    async (messageId: string, approvalId: string, approved: boolean) => {
+      const store = useChatStore.getState();
+      const conversationId = store.activeId;
+      if (!conversationId || store.streaming) return;
+      const msg = store.conversations[conversationId]?.messages.find((m) => m.id === messageId);
+      const card = msg?.approvals?.find((a) => a.id === approvalId);
+      if (!msg?.approvals || !card || card.status !== 'pending' || !card.approvalToken) return;
+      store.patchMessage(conversationId, messageId, {
+        approvals: msg.approvals.map((a) => (a.id === approvalId ? { ...a, status: approved ? 'approved' : 'declined', screenshot: undefined } : a)),
+      });
+      store.appendMessage(conversationId, { role: 'user', content: `${approved ? 'Approved' : 'Declined'}: ${card.title}` });
+      flushPersist();
+      return runTurn(conversationId, { resume: { approvals: [{ token: card.approvalToken, approved }] } });
+    },
+    [runTurn],
+  );
+
   const stop = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
   }, []);
 
-  return { send, regenerate, stop };
+  return { send, regenerate, stop, decide };
 }
 
 /** After a turn: snapshot a version when files changed, clear the streaming marker. */
@@ -328,9 +407,138 @@ function rollbackFrom(conversationId: string, idx: number) {
   const keptIds = new Set(conv.messages.slice(0, idx).map((m) => m.id));
   const previous = [...versions].reverse().find((v) => keptIds.has(v.messageId));
   useChatStore.getState().setProject(conversationId, {
+    // Keep the engine and the sandbox ref.
+    ...conv.project,
     files: previous ? { ...previous.files } : {},
     activeFile: undefined,
     version: 0,
   });
   useVersionsStore.getState().removeForMessages(conversationId, [...removedIds]);
+}
+
+/* --------------------------------------------------------- vite engine */
+
+function viteBody(conversationId: string, project: CodeProject | undefined, base: CodeRequestBody, resume?: ResumeRequest) {
+  return {
+    ...base,
+    engine: 'vite' as const,
+    conversationId,
+    requestId: nanoid(21),
+    ...(project?.sandbox ? { sandboxes: { code: project.sandbox } } : {}),
+    ...(resume ? { resume } : {}),
+  };
+}
+
+/** Store (or forget) the project's sandbox ref, keeping files and engine. */
+export function setProjectSandbox(conversationId: string, sandbox: { id: string; token: string } | undefined) {
+  const s = useChatStore.getState();
+  const project = s.conversations[conversationId]?.project;
+  if (!project && !sandbox) return;
+  const cur: CodeProject = project ?? { files: {}, version: 0 };
+  if (cur.sandbox?.id === sandbox?.id && cur.sandbox?.token === sandbox?.token) return;
+  const rest: CodeProject = { ...cur };
+  delete rest.sandbox;
+  s.setProject(conversationId, sandbox ? { ...rest, sandbox } : rest);
+}
+
+/** Apply a `sandbox` event: persist id + token, update the live preview state. */
+export function applySandboxEvent(conversationId: string, e: Extract<ChatStreamEvent, { t: 'sandbox' }>) {
+  if (e.kind !== 'code') return;
+  const chat = useChatStore.getState();
+  const project = chat.conversations[conversationId]?.project;
+  const isActive = chat.activeId === conversationId;
+  const ws = useWorkspaceStore.getState();
+  if (e.status === 'killed' || e.status === 'error') {
+    if (project?.sandbox?.id === e.id) setProjectSandbox(conversationId, undefined);
+    if (isActive && (!ws.sandbox.id || ws.sandbox.id === e.id)) {
+      ws.setSandbox({ status: e.status === 'killed' ? 'gone' : 'error', id: e.id, message: e.message });
+    }
+    return;
+  }
+  const token = e.token ?? (project?.sandbox?.id === e.id ? project.sandbox.token : undefined);
+  if (token) setProjectSandbox(conversationId, { id: e.id, token });
+  if (isActive) {
+    ws.setSandbox({
+      status: e.status === 'paused' ? 'paused' : e.status === 'starting' ? 'starting' : 'ready',
+      id: e.id,
+      previewUrl: e.previewUrl ?? (ws.sandbox.id === e.id ? ws.sandbox.previewUrl : undefined),
+      message: e.message,
+    });
+  }
+}
+
+/**
+ * Restore: connect or create the project's sandbox and write the browser's
+ * files into it, without a model call (POST /api/code with syncOnly).
+ */
+export async function syncSandbox(conversationId: string, signal?: AbortSignal): Promise<{ error?: string }> {
+  const s = useChatStore.getState();
+  const conv = s.conversations[conversationId];
+  if (!conv || conv.project?.engine !== 'vite') return { error: 'Not a sandbox project.' };
+  const active = () => useChatStore.getState().activeId === conversationId;
+  if (active()) useWorkspaceStore.getState().patchSandbox({ status: 'starting', message: undefined });
+  let error: string | undefined;
+  try {
+    const res = await fetch('/api/code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...sandboxHeaders() },
+      body: JSON.stringify({
+        ...viteBody(conversationId, conv.project, {
+          messages: [],
+          model: s.settings.model,
+          reasoningEffort: s.settings.reasoningEffort,
+          files: { ...(conv.project?.files ?? {}) },
+        }),
+        syncOnly: true,
+      }),
+      signal,
+    });
+    if (!res.ok || !res.body) throw new Error(await readError(res));
+    const decoder = createNdjsonDecoder((e) => {
+      if (e.t === 'sandbox') applySandboxEvent(conversationId, e);
+      else if (e.t === 'file') useChatStore.getState().applyFileChange(conversationId, e.path, e.deleted ? null : (e.content ?? ''));
+      else if (e.t === 'error') error = e.message;
+      else if (e.t === 'warning') toast.warning(e.message);
+    });
+    const reader = res.body.getReader();
+    const td = new TextDecoder();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      decoder.push(td.decode(value, { stream: true }));
+    }
+    decoder.push(td.decode());
+    decoder.end();
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') return {};
+    error = (err as Error)?.message || 'Could not restore the sandbox.';
+  }
+  if (error && active()) useWorkspaceStore.getState().patchSandbox({ status: 'error', message: error });
+  flushPersist();
+  return { error };
+}
+
+/** Switch an empty project's engine in place. */
+export function setProjectEngine(conversationId: string, engine: CodeEngine) {
+  const s = useChatStore.getState();
+  const project: CodeProject = s.conversations[conversationId]?.project ?? { files: {}, version: 0 };
+  if ((project.engine ?? 'html') === engine) return;
+  if (project.sandbox) beaconRelease(project.sandbox.id, project.sandbox.token);
+  const rest: CodeProject = { ...project };
+  delete rest.sandbox;
+  s.setProject(conversationId, { ...rest, engine });
+  useWorkspaceStore.getState().reset();
+}
+
+/**
+ * Start a new, empty project with `engine`; the current one stays in the
+ * sidebar. (An unused project without messages may be reused and cleared.)
+ */
+export function startProjectWithEngine(engine: CodeEngine): string {
+  const id = useChatStore.getState().createConversation('code');
+  const project = useChatStore.getState().conversations[id]?.project;
+  if (project?.sandbox) beaconRelease(project.sandbox.id, project.sandbox.token);
+  useChatStore.getState().setProject(id, { files: {}, version: 0, engine });
+  useWorkspaceStore.getState().reset();
+  return id;
 }
