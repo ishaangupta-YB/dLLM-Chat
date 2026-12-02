@@ -196,7 +196,8 @@ function describe(i: InspectInfo): string {
 export function screenshotDataUrl(r: Record<string, unknown>): string | undefined {
   const raw = [r.screenshot, r.data, r.image, r.base64, r.jpeg].find((v) => typeof v === 'string' && v.length > 0) as string | undefined;
   if (!raw) return undefined;
-  const url = raw.startsWith('data:image/') ? raw : `data:image/jpeg;base64,${raw}`;
+  const mime = [r.mime, r.mimeType].find((m) => typeof m === 'string' && /^image\/(jpeg|png|webp)$/.test(m)) as string | undefined;
+  const url = raw.startsWith('data:image/') ? raw : `data:${mime ?? 'image/jpeg'};base64,${raw}`;
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) return undefined;
   return url.length <= APPROVAL_SCREENSHOT_MAX_CHARS ? url : undefined;
 }

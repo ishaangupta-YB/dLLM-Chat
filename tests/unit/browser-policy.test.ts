@@ -233,6 +233,7 @@ describe('helpers', () => {
   it('screenshotDataUrl accepts known fields, rejects junk', () => {
     expect(screenshotDataUrl({ screenshot: 'data:image/png;base64,AAAA' })).toBe('data:image/png;base64,AAAA');
     expect(screenshotDataUrl({ data: 'AAAA' })).toBe('data:image/jpeg;base64,AAAA');
+    expect(screenshotDataUrl({ data: 'AAAA', mime: 'image/png' })).toBe('data:image/png;base64,AAAA');
     expect(screenshotDataUrl({ data: 'not base64 <script>' })).toBeUndefined();
     expect(screenshotDataUrl({})).toBeUndefined();
   });

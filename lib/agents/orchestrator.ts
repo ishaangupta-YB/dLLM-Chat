@@ -11,11 +11,12 @@ import type { PreApprovedAction } from '@/lib/agent/runtime';
 import type { AgentTool, ToolContext, ToolResult } from '@/lib/agent/types';
 import type { ChatStreamEvent } from '@/lib/chat/protocol';
 import { createBrowserPolicy } from '@/lib/sandbox/browser/policy';
-import { createBrowserTools, isBrowserToolName, str, type DesktopLike } from '@/lib/sandbox/browser/tools';
+import { createBrowserTools, isBrowserToolName, runDriver, str, type DesktopLike } from '@/lib/sandbox/browser/tools';
 import { runBrowserAgent } from './browser-agent';
 import { createComputerActionTool, createComputerTool, hasVisionKey } from './computer-agent';
 
 export const BROWSE_TIMEOUT_MS = 280_000;
+export const WARMUP_TIMEOUT_MS = 30_000;
 const TASK_MAX = 4000;
 
 // ---------------------------------------------------------------------------
@@ -118,6 +119,8 @@ export class DesktopSession {
       streamUrl: ref.streamUrl,
       expiresAt: ref.expiresAt,
     });
+    // The first bdrv call launches Chrome (9-17 s): warm it up with a generous timeout.
+    await runDriver(desktop as unknown as DesktopLike, { cmd: 'tabs' }, WARMUP_TIMEOUT_MS).catch(() => undefined);
     return { desktop, id: ref.id };
   }
 
