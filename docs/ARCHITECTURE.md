@@ -100,3 +100,31 @@ with `<CodeCanvas>` and puts `<VoiceModeButton>` in the composer.
 | `lib/attachments/*`, `components/attachments/*` | Client-side text extraction and attachment UI |
 | `lib/voice/elevenlabs*` | ElevenLabs STT/TTS engine (BYOK, called directly from the browser) |
 | `lib/store/keys-store.ts` | BYOK keys in `localStorage["dllm-chat:keys"]`, never exported |
+
+## v3: E2B sandboxes, browser use, computer use
+
+Contracts: [docs/v3/CONTRACTS.md](v3/CONTRACTS.md). Setup and policy: [docs/v3/SETUP.md](v3/SETUP.md). Workstream reports: `reports/v3/`.
+
+```
+composer Computer pill ─▶ POST /api/chat ─▶ runAgent (orchestrator tools)
+                                            ├─ browse ─▶ runSubAgent(browser) ─▶ bdrv in dllm-desktop (CDP on 127.0.0.1)
+                                            ├─ computer ─▶ E2BComputerToolset + Anthropic (only with a vision key)
+                                            └─ ask_user ─▶ ends the turn
+live card ◀── noVNC iframe (view-only password, owner only) ◀── desktop :6080
+Code mode (engine vite) ─▶ POST /api/code ─▶ code tools ─▶ dllm-vite-react :5173 ─▶ preview iframe (HMR over wss)
+heartbeat / release beacon / kill ─▶ /api/sandbox/* ─▶ lib/sandbox/server.ts ─▶ E2B
+daily cron ─▶ /api/sandbox/reap      E2B webhook ─▶ /api/sandbox/webhook (cost ledger)
+```
+
+| Module | Responsibility |
+| --- | --- |
+| `lib/sandbox/policy.ts` | Every lifetime, cap and price number. |
+| `lib/sandbox/server.ts` | Only entry point for E2B: create (quota, idempotency, lifecycle, network), connect (token + metadata ownership, 404 on any mismatch), heartbeat (hard cap), release, reaper. |
+| `lib/sandbox/{access,ownership,config,ledger,quota,client,mock}.ts` | Access gate (BYOK key / access code / open), HMAC tokens and VNC passwords, Global Config overrides, cost ledger, E2B adapter, `SANDBOX_MOCK=1` fake. |
+| `lib/server/secrets.ts` | One root secret (`SANDBOX_TOKEN_SECRET`) stretched into purpose subkeys. |
+| `lib/agent/{approval,subagent}.ts` + runtime | Signed stateless approvals, resume (`preApproved`), `pause()`, `prepareMessages`, subagents. |
+| `lib/sandbox/browser/{tools,policy}.ts`, `driver/` | `browser_*` tools over the in-sandbox `bdrv` driver; approval rules enforced in code; allowed domains kept inside the desktop. |
+| `lib/agents/{orchestrator,browser-agent,computer-agent,code-agent}.ts` | Agent prompts, tools, budgets. |
+| `lib/sandbox/code/*` | Code-mode tools confined to `/home/user/app`, command allow-list, package download threshold, restore. |
+| `lib/sandbox/templates/*`, `scripts/build-templates.ts` | E2B template definitions and builds. |
+| `lib/store/sandbox-store.ts`, `components/computer/*` | In-memory sandbox refs (tokens never persisted), pill, live card, side panel, approval card, Live badge. |

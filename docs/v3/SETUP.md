@@ -1,0 +1,74 @@
+# v3 setup: E2B sandboxes, browser use, computer use
+
+Everything below is what the owner does once. The code needs nothing else.
+
+## 1. Vercel environment variables (Project → Settings → Environment Variables, Production + Preview)
+
+| Name | Value | Required |
+| --- | --- | --- |
+| `INCEPTION_API_KEY` | your Mercury key | yes (already set for v2) |
+| `E2B_API_KEY` | your E2B key (the same value as `SANDBOX_KEY`; either name works) | yes, for sandboxes |
+| `SANDBOX_TOKEN_SECRET` | 32+ random characters, e.g. output of `openssl rand -base64 48` | yes in production (sandbox routes return 503 without it) |
+| `SANDBOX_ACCESS_CODE` | a code you choose; you type it once in Settings → Sandbox & computer use | yes, unless `SANDBOX_OPEN=1` |
+| `CRON_SECRET` | 32+ random characters | recommended (protects the daily reaper; Vercel sends it to the cron automatically) |
+| `E2B_WEBHOOK_SECRET` | random string, also used when registering the webhook (step 3) | optional |
+| `ANTHROPIC_API_KEY` | Anthropic key | optional, enables Desktop (vision) for everyone; users can instead add their own in Settings |
+
+Do not set `SANDBOX_MOCK` in Vercel (it is ignored there anyway). Do not set `SANDBOX_OPEN=1` on a public URL unless you accept anyone spending your credit up to the caps.
+
+Global Config (already connected as `d-llm-chat-global-config`): optional. Add an item with key `sandbox`:
+
+```json
+{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }
+```
+
+`enabled: false` turns every sandbox feature off within ~30 s, with no redeploy. Vercel injects the connection string as `EDGE_CONFIG` or `GLOBAL_CONFIG`; both are read.
+
+Redeploy after changing env vars.
+
+## 2. E2B console (https://e2b.dev/dashboard)
+
+1. **Set a monthly spend limit** (Limits / Billing page). This is the only hard backstop for your bill. Your $100 credit covers roughly 750 hours of a code sandbox or 600 hours of a desktop at the template sizes below.
+2. **Templates are already built** on your team with your key: `dllm-vite-react` (2 vCPU / 2 GiB), `dllm-desktop` (2 vCPU / 4 GiB), `dllm-nextjs` (2 vCPU / 4 GiB, not wired into the UI yet). Rebuild only if you change `lib/sandbox/templates/**`: `npm run templates:build`. Roll back with `npm run templates:build -- --rollback desktop <tag>`.
+3. Nothing else is required in the console. Your team cannot resize sandboxes at create time, which is why sizes live in the templates.
+
+## 3. Optional: lifecycle webhook (cost log and daily budget)
+
+Not needed for cleanup: E2B's own timeouts and paused-retention delete everything. The webhook only feeds the `[sandbox-cost]` log lines and the daily budget check. Register it once (replace the URL with your production domain):
+
+```bash
+curl -X POST https://api.e2b.app/events/webhooks -H "X-API-Key: $E2B_API_KEY" -H "Content-Type: application/json" -d '{"name":"dllm-chat","url":"https://YOUR-DOMAIN/api/sandbox/webhook","enabled":true,"events":["sandbox.lifecycle.killed","sandbox.lifecycle.paused"],"signatureSecret":"SAME_VALUE_AS_E2B_WEBHOOK_SECRET"}'
+```
+
+Limitation: the daily budget total is kept in memory per server instance, so on Vercel it is approximate. The E2B console spend limit is the real cap.
+
+## 4. Try it
+
+1. Open the app → Settings → Sandbox & computer use → enter the access code.
+2. Code mode → engine picker → Sandbox (React + Vite) → ask for an app. Preview is the live dev server.
+3. Chat → Computer pill → Browser → ask "Open news.ycombinator.com and list the top 3 stories". Watch the live card; try Take over and Hand back.
+
+## Destruction policy (what keeps the bill safe)
+
+| | Code sandbox | Desktop (browser / computer) |
+| --- | --- | --- |
+| Idle timeout | 10 min, then **pause** | 5 min, then **kill** |
+| Kept alive by | heartbeat every 60 s while the tab is visible | heartbeat + every agent step |
+| Hard cap per run | 45 min, then pause | 20 min, then kill |
+| Tab hidden 2 min or closed | pause | kill |
+| Wakes from public URL traffic | never (`autoResume: false`) | n/a |
+| Paused sandboxes deleted after | 7 days (E2B paused retention) | never paused |
+| Per user | 1 running per kind (an older one is paused/killed first) | same |
+| Global | 6 running at once (`maxRunning`) | shared |
+| Create rate | 3 per 10 min per user | shared |
+| Backstop | daily reaper cron (`/api/sandbox/reap`, 04:00 UTC) + E2B spend limit | same |
+
+Worst case with everything abused: 6 sandboxes running at once, about $0.13 to $0.17 per hour each, about $1 per hour total, stopped by the spend limit.
+
+## Known limits
+
+- Mercury's API stops serving on 2026-12-28. Everything model-driven stops then unless the provider is changed (all calls go through `lib/server/inception.ts`).
+- Browser success rates with Mercury in the loop were not measured (no Mercury key in the build environment). The browser tools passed 15/15 scripted tasks live.
+- Vision computer use was not run against a real Anthropic key.
+- VNC authentication uses at most 8 password characters (protocol limit). Stream URLs are only sent to the owner and desktops die within 20 minutes.
+- Anyone with a sandbox's public preview URL can view that preview (the id is 20 random characters). Never put secrets in a sandbox.

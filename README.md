@@ -17,7 +17,9 @@ https://github.com/user-attachments/assets/646b2b61-3ae7-42d8-91bd-28699df7b674
 - **Agent tools.** Web search with numbered citations and a sources list (Tavily with your own key, or a free search fallback), page reading, calculator and time, all shown as live tool cards.
 - **MCP connectors.** Free remote MCP servers (DeepWiki, Context7, Exa, Microsoft Learn, Hugging Face, AWS Knowledge, Cloudflare and Astro docs) can be switched on or off, and you can add your own server URL (with SSRF protection and a "test connection" tool list).
 - **Cookbook agents.** Presets built from the Inception cookbooks: Research (search agent), Clinic support (customer support agent with demo data) and SQL analyst (natural-language SQL over a sample database).
-- **Coding agent mode.** A Chat | Code switch opens a Lovable-style builder: chat on the left, live preview and code on the right, file tree, editor with autocomplete, device widths, console, version history and zip download. Previews run in an isolated sandbox. A React/Node sandbox is marked as coming soon.
+- **Coding agent mode.** A Chat | Code switch opens a Lovable-style builder: chat on the left, live preview and code on the right, file tree, editor with autocomplete, device widths, console, version history and zip download. Previews run in an isolated sandbox. The **Sandbox (React + Vite)** engine runs real TypeScript/React projects in an E2B microVM with a live HMR preview, `npm install`, type checks and dev-server logs.
+- **Browser use (v3).** Turn on Computer → Browser in the composer and the agent drives a real Chromium in an E2B desktop sandbox, reading pages as text accessibility snapshots (works with Mercury). Watch it live in the message, take over, hand back, stop. Risky clicks (pay, buy, delete, send, confirm order), new domains and form submits with password or payment fields stop for your approval; typing into password or card fields is blocked.
+- **Computer use (v3, optional).** Full desktop control with screenshots when an Anthropic key is present (server `ANTHROPIC_API_KEY` or your own in Settings). Typing and key presses always need approval.
 - **File attachments.** Attach text, code, CSV, JSON, PDF or DOCX files (drag and drop, paste or picker). Text is extracted in the browser because Mercury 3 is text-only.
 - **Editable code canvas with FIM autocomplete** on every code block in chat (Mercury Edit, fill-in-the-middle).
 - **Voice mode.** Hands-free voice chat with browser speech, or ElevenLabs speech-to-text and text-to-speech with your own key (Realtime Voice Assistant cookbook).
@@ -50,6 +52,17 @@ Open http://localhost:3000.
 | `MERCURY_VOICE_MODEL` | no | Enterprise Mercury Voice model id for voice turns. Defaults to `mercury-3` + `realtime`. |
 | `ALLOWED_ORIGINS` | no | Extra origins allowed to call `/api/*` (comma separated). Same-origin is always allowed. |
 | `INCEPTION_BASE_URL` | no | Override `https://api.inceptionlabs.ai/v1`. |
+| `E2B_API_KEY` | for sandboxes (or `SANDBOX_KEY`) | E2B key for Code sandboxes, browser and computer use. Server only. Users can also bring their own in Settings. |
+| `SANDBOX_TOKEN_SECRET` | for sandboxes in production | 32+ random characters. Root secret for sandbox ownership tokens, signed approvals and VNC passwords. Changing it invalidates live sessions. |
+| `SANDBOX_ACCESS_CODE` | one of these two | Access code users enter in Settings to use the server's E2B key. |
+| `SANDBOX_OPEN` | one of these two | `1` lets anyone use the server's E2B key (quotas still apply). Not recommended on a public URL. |
+| `CRON_SECRET` | recommended | Protects `/api/sandbox/reap` (Vercel sends it automatically to the daily cron). |
+| `E2B_WEBHOOK_SECRET` | no | Enables the lifecycle webhook `/api/sandbox/webhook` (cost log and daily budget). |
+| `GLOBAL_CONFIG` / `EDGE_CONFIG` | no | Vercel Global Config connection string. Item `sandbox` = `{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }` overrides policy without a redeploy (`enabled:false` is a kill switch). |
+| `ANTHROPIC_API_KEY` | no | Enables vision computer use for everyone. `AI_VISION_MODEL` overrides the model. |
+| `E2B_TEMPLATE_VITE` / `E2B_TEMPLATE_DESKTOP` | no | Template names (default `dllm-vite-react` / `dllm-desktop`). |
+
+Sandbox setup, policy and costs: [docs/v3/SETUP.md](docs/v3/SETUP.md).
 
 ## Scripts
 
@@ -60,6 +73,7 @@ Open http://localhost:3000.
 | `npm test` | Unit tests (vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
 | `npm run typecheck` | TypeScript |
+| `npm run templates:build` | Build the E2B templates (needs `E2B_API_KEY`/`SANDBOX_KEY`; `-- vite\|desktop\|nextjs`, `-- --rollback <name> <tag>`) |
 
 ## Architecture
 
