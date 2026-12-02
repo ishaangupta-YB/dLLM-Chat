@@ -21,6 +21,7 @@ import { FileDropOverlay } from "@/components/attachments/file-drop-overlay";
 import { useAttachmentDraft } from "@/components/attachments/use-attachment-draft";
 import { AgentPresetPicker } from "@/components/integrations/preset-picker";
 import { ToolsMenu } from "@/components/integrations/tools-menu";
+import { ComputerPill } from "@/components/computer/computer-pill";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { VoiceModeButton } from "@/components/voice/voice-mode-button";
@@ -218,6 +219,7 @@ function ComposerForm() {
               }}
             />
             <ToolsMenu disabled={streaming} />
+            <ComputerPill disabled={streaming} />
             <AgentPresetPicker disabled={streaming} />
             <Dictation onText={onDictation} />
             <VoiceModeButton disabled={streaming} />

@@ -12,10 +12,15 @@ import {
 } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { MessageSources, MessageToolCalls } from "@/components/agent-ui/message-tools";
+import { AgentRunBlock } from "@/components/computer/agent-run-block";
+import { ApprovalCard } from "@/components/computer/approval-card";
+import { LiveCard } from "@/components/computer/live-card";
 import { Button } from "@/components/ui/button";
 import { CodeCanvas } from "@/components/code-canvas/code-canvas";
 import { parseSegments } from "@/lib/chat/segments";
 import { useChatController } from "@/lib/chat/use-chat-controller";
+import { useChatStore } from "@/lib/store/chat-store";
+import { useSandboxStore } from "@/lib/store/sandbox-store";
 import { getModel } from "@/lib/models";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -60,7 +65,9 @@ export const AssistantMessage = memo(function AssistantMessage({
     <Message from="assistant" className="max-w-full flex-row items-start gap-3">
       <BrandMark className="mt-0.5 hidden size-7 sm:inline-flex" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {message.sandboxId && <LiveCard conversationId={conversationId} message={message} />}
         <MessageToolCalls message={message} />
+        {message.agentRuns?.length ? <AgentRuns message={message} /> : null}
         <MessageContent className="w-full overflow-visible text-[15px] leading-7">
           {pending && !message.content ? (
             // While tools run, their own status rows show progress.
@@ -111,6 +118,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           )}
         </MessageContent>
 
+        {message.approvals?.length ? <Approvals message={message} /> : null}
+
         <MessageSources message={message} />
 
         {!pending && (message.content || message.durationMs) ? (
@@ -120,6 +129,39 @@ export const AssistantMessage = memo(function AssistantMessage({
     </Message>
   );
 });
+
+/* ------------------------------------------------- v3: computer use */
+
+function AgentRuns({ message }: { message: ChatMessage }) {
+  const { send } = useChatController();
+  const busy = useChatStore((s) => s.streaming !== null);
+  return (
+    <div className="flex flex-col gap-2">
+      {message.agentRuns?.map((run) => (
+        <AgentRunBlock key={run.id} run={run} disabled={busy} onContinue={() => void send("Continue")} />
+      ))}
+    </div>
+  );
+}
+
+function Approvals({ message }: { message: ChatMessage }) {
+  const { decideApproval, send } = useChatController();
+  const busy = useChatStore((s) => s.streaming !== null);
+  const screenshots = useSandboxStore((s) => s.screenshots);
+  return (
+    <div className="flex flex-col gap-2">
+      {message.approvals?.map((a) => (
+        <ApprovalCard
+          key={a.id}
+          approval={screenshots[a.id] ? { ...a, screenshot: screenshots[a.id] } : a}
+          disabled={busy}
+          onDecide={(approved) => void decideApproval(message.id, a.id, approved)}
+          onAskAgain={() => void send(`Please try that step again: ${a.title}`)}
+        />
+      ))}
+    </div>
+  );
+}
 
 /* -------------------------------------------------------------- segments */
 

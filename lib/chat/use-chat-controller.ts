@@ -6,19 +6,24 @@
 // functions; they never talk to the network directly.
 import { useCallback } from 'react';
 import { toast } from 'sonner';
-import { createNdjsonDecoder } from './protocol';
+import { createNdjsonDecoder, type ChatStreamEvent } from './protocol';
 import { createFramePlayer } from './frame-player';
 import { useChatStore } from '@/lib/store/chat-store';
 import { useKeysStore } from '@/lib/store/keys-store';
+import { sandboxHeaders } from '@/lib/sandbox/client-api';
+import { desktopForRequest, isApprovalExpired, noteApprovalSeen, useSandboxStore } from '@/lib/store/sandbox-store';
 import { flushPersist } from '@/lib/store/persist-storage';
 import { formatWithAttachments } from '@/lib/attachments/format';
 import { maybeGenerateTitle } from './title';
 import type {
+  AgentRunRecord,
   ApiErrorBody,
   Attachment,
   ChatMessage,
   ChatRequestBody,
   MessageUsage,
+  PendingApproval,
+  ResumeRequest,
   SourceRef,
   ToolCallRecord,
   ToolRequestConfig,
@@ -34,14 +39,38 @@ export interface SendOptions {
   onText?: (fullText: string) => void;
   /** Files attached to the user message (text already extracted). */
   attachments?: Attachment[];
+  /** Turn the browser tool on for this request only (browser example chips). */
+  browser?: boolean;
+  /** Resume a run that stopped at an approval card. */
+  resume?: ResumeRequest;
 }
 
-/** Tools config for a request from the user's settings (+ BYOK keys). */
+/**
+ * Tools config for a request from the user's settings (+ BYOK keys). The
+ * Computer tools (browser, desktop) have their own composer pill, so they
+ * apply even when the Tools master switch is off.
+ */
 export function buildToolConfig(
   tools: ToolSettings,
   preset = 'general',
   sessionId?: string,
+  override: { browser?: boolean } = {},
 ): ToolRequestConfig | undefined {
+  const base = buildBaseToolConfig(tools, preset, sessionId);
+  const browser = !!(tools.browser || override.browser);
+  const desktop = !!tools.desktop;
+  if (!browser && !desktop) return base;
+  const anthropic = desktop ? useKeysStore.getState().keys.anthropic : undefined;
+  const keys = anthropic ? { ...base?.keys, anthropic } : base?.keys;
+  return {
+    ...base,
+    ...(browser ? { browser: true } : {}),
+    ...(desktop ? { desktop: true } : {}),
+    ...(keys ? { keys } : {}),
+  };
+}
+
+function buildBaseToolConfig(tools: ToolSettings, preset: string, sessionId?: string): ToolRequestConfig | undefined {
   const keys = useKeysStore.getState().keys;
   const byok = keys.tavily ? { tavily: keys.tavily } : undefined;
   // Non-general presets (research, clinic, sql) always run with their tools.
@@ -108,6 +137,46 @@ function finalize(conversationId: string, messageId: string) {
   flushPersist();
 }
 
+const SANDBOX_ID_RE = /^[a-z0-9]{8,40}$/;
+
+/** Store the sandbox ref from a `sandbox` event and link it to the reply. */
+function handleSandboxEvent(
+  conversationId: string,
+  messageId: string,
+  e: Extract<ChatStreamEvent, { t: 'sandbox' }>,
+) {
+  if (!SANDBOX_ID_RE.test(e.id)) return;
+  const sb = useSandboxStore.getState();
+  const prev = sb.byConversation[conversationId]?.[e.kind];
+  const running = e.status === 'starting' || e.status === 'ready';
+  if (e.status === 'killed' || e.status === 'error') {
+    sb.markEnded(e.id, e.status);
+  } else if (prev?.id === e.id) {
+    const wasRunning = prev.status === 'starting' || prev.status === 'ready';
+    sb.updateById(e.id, {
+      status: e.status,
+      ...(e.token ? { token: e.token } : {}),
+      ...(e.previewUrl ? { previewUrl: e.previewUrl } : {}),
+      ...(e.streamUrl ? { streamUrl: e.streamUrl } : {}),
+      ...(e.expiresAt ? { expiresAt: e.expiresAt } : {}),
+      ...(running && !wasRunning ? { startedAt: Date.now() } : {}),
+    });
+  } else if (e.token) {
+    sb.setRef(conversationId, {
+      id: e.id,
+      kind: e.kind,
+      token: e.token,
+      status: e.status,
+      previewUrl: e.previewUrl,
+      streamUrl: e.streamUrl,
+      expiresAt: e.expiresAt,
+      startedAt: Date.now(),
+    });
+  }
+  const msg = useChatStore.getState().conversations[conversationId]?.messages.find((m) => m.id === messageId);
+  if (msg && msg.sandboxId !== e.id) useChatStore.getState().patchMessage(conversationId, messageId, { sandboxId: e.id });
+}
+
 // Module-level so every component using the hook (chat input, voice overlay)
 // controls the same in-flight request.
 const abortRef: { current: AbortController | null } = { current: null };
@@ -158,10 +227,14 @@ export function useChatController() {
     // Agent state: tool calls and sources shown above the answer.
     let toolCalls: ToolCallRecord[] = [];
     let sources: SourceRef[] = [];
+    let approvals: PendingApproval[] = [];
+    let agentRuns: AgentRunRecord[] = [];
     const writeAgent = () =>
       useChatStore.getState().patchMessage(conversationId, assistantId, {
         toolCalls: toolCalls.length ? toolCalls : undefined,
         sources: sources.length ? sources : undefined,
+        approvals: approvals.length ? approvals : undefined,
+        agentRuns: agentRuns.length ? agentRuns : undefined,
       });
 
     // Diffusing frames replace only the current step's text. `prefix` holds
@@ -179,17 +252,21 @@ export function useChatController() {
     let lastFrame = '';
     let needsSeparator = false;
 
+    const desktop = desktopForRequest(conversationId);
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...sandboxHeaders() },
         body: JSON.stringify({
           messages: context,
           model: settings.model,
           mode,
           reasoningEffort: settings.reasoningEffort,
           voice: opts.voice || undefined,
-          tools: buildToolConfig(settings.tools, settings.agentPreset, conversationId),
+          tools: buildToolConfig(settings.tools, settings.agentPreset, conversationId, { browser: opts.browser }),
+          conversationId,
+          resume: opts.resume?.approvals.length ? opts.resume : undefined,
+          sandboxes: desktop ? { desktop } : undefined,
         } satisfies ChatRequestBody),
         signal: controller.signal,
       });
@@ -253,6 +330,50 @@ export function useChatController() {
           case 'file':
             // Coding agent only (handled by lib/code-agent).
             break;
+          case 'sandbox':
+            handleSandboxEvent(conversationId, assistantId, e);
+            break;
+          case 'approval': {
+            if (approvals.some((a) => a.id === e.id)) break;
+            noteApprovalSeen(e.approvalToken);
+            if (e.screenshot) useSandboxStore.getState().setScreenshot(e.id, e.screenshot);
+            approvals = [
+              ...approvals,
+              {
+                id: e.id,
+                toolName: e.toolName,
+                title: e.title,
+                detail: e.detail,
+                risk: e.risk,
+                approvalToken: e.approvalToken,
+                status: 'pending',
+              },
+            ];
+            writeAgent();
+            break;
+          }
+          case 'agent':
+            if (e.status === 'start') {
+              agentRuns = [
+                ...agentRuns.filter((r) => r.id !== e.id),
+                { id: e.id, name: e.name, task: e.task, status: 'running', startedAt: Date.now() },
+              ];
+            } else {
+              const known = agentRuns.some((r) => r.id === e.id);
+              agentRuns = known
+                ? agentRuns.map((r) =>
+                    r.id === e.id ? { ...r, status: 'done', summary: e.summary, endedAt: Date.now() } : r,
+                  )
+                : [
+                    ...agentRuns,
+                    { id: e.id, name: e.name, task: e.task, status: 'done', summary: e.summary, startedAt: Date.now(), endedAt: Date.now() },
+                  ];
+            }
+            writeAgent();
+            break;
+          case 'log':
+            // Code mode output; not shown in chat.
+            break;
           case 'finish':
             finishReason = e.reason;
             break;
@@ -286,9 +407,12 @@ export function useChatController() {
       if (player) player.flush();
       if (rafId !== null) cancelAnimationFrame(rafId);
       // Tools still marked running were cut off.
-      if (toolCalls.some((t) => t.status === 'running')) {
+      if (toolCalls.some((t) => t.status === 'running') || agentRuns.some((r) => r.status === 'running')) {
         toolCalls = toolCalls.map((t) =>
           t.status === 'running' ? { ...t, status: 'error', error: aborted ? 'Stopped' : 'Interrupted', endedAt: Date.now() } : t,
+        );
+        agentRuns = agentRuns.map((r) =>
+          r.status === 'running' ? { ...r, status: 'done', summary: r.summary ?? (aborted ? 'Stopped.' : 'Interrupted.'), endedAt: Date.now() } : r,
         );
         writeAgent();
       }
@@ -298,7 +422,7 @@ export function useChatController() {
           pending: false,
           finishReason: 'stopped',
           durationMs: Math.round(performance.now() - started),
-          ...(content ? {} : { error: 'Stopped before any output.' }),
+          ...(content || agentRuns.length || approvals.length ? {} : { error: 'Stopped before any output.' }),
         });
         finalize(conversationId, assistantId);
         return { content, aborted: true };
@@ -308,7 +432,9 @@ export function useChatController() {
 
     if (rafId !== null) cancelAnimationFrame(rafId);
 
-    if (!streamError && !content.trim()) {
+    // A run that stopped at an approval card (or only ran a subagent) has no text of its own.
+    const hasAgentOutput = finishReason === 'approval' || approvals.length > 0 || agentRuns.length > 0;
+    if (!streamError && !content.trim() && !hasAgentOutput) {
       streamError =
         finishReason === 'length'
           ? 'The model used its whole token budget on reasoning. Try a lower reasoning effort.'
@@ -391,5 +517,39 @@ export function useChatController() {
     abortRef.current = null;
   }, []);
 
-  return { send, regenerate, editAndResend, stop };
+  /**
+   * Answer an approval card: mark it, then send the decision as a normal user
+   * message that carries the signed token so the server can resume the run.
+   * Expired tokens (10 min, or emptied by a reload) cannot resume.
+   */
+  const decideApproval = useCallback(
+    async (messageId: string, approvalId: string, approved: boolean): Promise<TurnResult | undefined> => {
+      const store = useChatStore.getState();
+      const conversationId = Object.values(store.conversations).find((c) => c.messages.some((m) => m.id === messageId))?.id;
+      if (!conversationId) return;
+      const approval = store.conversations[conversationId].messages
+        .find((m) => m.id === messageId)
+        ?.approvals?.find((a) => a.id === approvalId);
+      if (!approval || approval.status !== 'pending') return;
+      if (isApprovalExpired(approval.approvalToken)) {
+        store.updateApproval(conversationId, messageId, approvalId, { status: 'expired', approvalToken: '' });
+        toast.message('This approval expired. Ask again to retry the step.');
+        return;
+      }
+      if (store.streaming) {
+        toast.message('Wait for the current reply to finish, or stop it first.');
+        return;
+      }
+      // The token is single use: drop it from the stored card once sent.
+      const token = approval.approvalToken;
+      store.updateApproval(conversationId, messageId, approvalId, { status: approved ? 'approved' : 'declined', approvalToken: '' });
+      if (store.activeId !== conversationId) store.selectConversation(conversationId);
+      return send(`${approved ? 'Approved' : 'Declined'}: ${approval.title}`, {
+        resume: { approvals: [{ token, approved }] },
+      });
+    },
+    [send],
+  );
+
+  return { send, regenerate, editAndResend, stop, decideApproval };
 }

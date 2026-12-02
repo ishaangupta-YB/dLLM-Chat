@@ -1,12 +1,14 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { CodeIcon, GlobeIcon, LayoutTemplateIcon, WavesIcon, type LucideIcon } from "lucide-react";
 import { ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Suggestion } from "@/components/ai-elements/suggestion";
+import { useChatController } from "@/lib/chat/use-chat-controller";
 import type { ResponseMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./brand-mark";
+import { focusComposer } from "./utils";
 
 export interface StarterPrompt {
   title: string;
@@ -18,6 +20,8 @@ export interface StarterPrompt {
   webSearch?: boolean;
   /** Switch the app to Code mode instead of sending. */
   switchToCode?: boolean;
+  /** Turn the Browser (computer) tool on for this send only. */
+  browser?: boolean;
   tag?: string;
 }
 
@@ -48,6 +52,20 @@ export const STARTER_PROMPTS: StarterPrompt[] = [
     switchToCode: true,
     tag: "Code mode",
   },
+  {
+    title: "Find 3 flights LHR to NYC next Friday under £400",
+    prompt: "Find 3 flights from London Heathrow to New York next Friday under £400. Compare times and airlines.",
+    icon: GlobeIcon,
+    browser: true,
+    tag: "Browser",
+  },
+  {
+    title: "Compare pricing on these two sites",
+    prompt: "Compare the pricing plans on vercel.com/pricing and netlify.com/pricing and summarise the differences in a table.",
+    icon: GlobeIcon,
+    browser: true,
+    tag: "Browser",
+  },
 ];
 
 export const ChatEmptyState = memo(function ChatEmptyState({
@@ -55,6 +73,16 @@ export const ChatEmptyState = memo(function ChatEmptyState({
 }: {
   onPick: (p: StarterPrompt) => void;
 }) {
+  const { send } = useChatController();
+  // Browser examples turn the browser on for this one request.
+  const pick = useCallback(
+    (p: StarterPrompt) => {
+      if (!p.browser) return onPick(p);
+      void send(p.prompt, { browser: true });
+      focusComposer();
+    },
+    [onPick, send],
+  );
   return (
     <ConversationEmptyState className="mx-auto max-w-[var(--chat-max-w)] gap-0 px-4 py-10 sm:py-16">
       <div className="fade-in-0 slide-in-from-bottom-2 flex animate-in flex-col items-center duration-700">
@@ -77,7 +105,8 @@ export const ChatEmptyState = memo(function ChatEmptyState({
           <Suggestion
             key={p.title}
             suggestion={p.prompt}
-            onClick={() => onPick(p)}
+            onClick={() => pick(p)}
+            data-browser={p.browser || undefined}
             variant="outline"
             className={cn(
               "group/suggestion h-auto w-full justify-start gap-3 whitespace-normal rounded-xl bg-card px-3.5 py-3 text-left font-normal shadow-xs",

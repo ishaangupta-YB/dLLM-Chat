@@ -9,7 +9,16 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { nanoid } from 'nanoid';
 import { DEFAULT_MODEL, isChatModelId, isReasoningEffort } from '@/lib/models';
 import { replaceCodeBlock } from '@/lib/chat/segments';
-import type { AppMode, ChatMessage, ChatSettings, CodeProject, Conversation, CustomMcpServer, ToolSettings } from '@/lib/types';
+import type {
+  AppMode,
+  ChatMessage,
+  ChatSettings,
+  CodeProject,
+  Conversation,
+  CustomMcpServer,
+  PendingApproval,
+  ToolSettings,
+} from '@/lib/types';
 import { debouncedLocalStorage, flushPersist } from './persist-storage';
 
 export const STORAGE_KEY = 'dllm-chat:v2';
@@ -71,6 +80,8 @@ interface ChatState {
   /** Remove a message and everything after it (used by regenerate / edit). */
   truncateFrom: (conversationId: string, messageId: string) => void;
   updateCodeBlock: (conversationId: string, messageId: string, blockIndex: number, code: string) => void;
+  /** v3: patch one approval card of a message (status after the user decides or it expires). */
+  updateApproval: (conversationId: string, messageId: string, approvalId: string, patch: Partial<PendingApproval>) => void;
 
   // settings / transient
   setSettings: (patch: Partial<ChatSettings>) => void;
@@ -304,6 +315,23 @@ export const useChatStore = create<ChatState>()(
         set((s) => ({
           conversations: { ...s.conversations, [conversationId]: touch(s.conversations[conversationId]) },
         }));
+        flushPersist();
+      },
+
+      updateApproval: (conversationId, messageId, approvalId, patch) => {
+        set((s) => {
+          const c = s.conversations[conversationId];
+          if (!c) return s;
+          const idx = c.messages.findIndex((m) => m.id === messageId);
+          const msg = c.messages[idx];
+          if (!msg?.approvals?.some((a) => a.id === approvalId)) return s;
+          const messages = c.messages.slice();
+          messages[idx] = {
+            ...msg,
+            approvals: msg.approvals.map((a) => (a.id === approvalId ? { ...a, ...patch, id: a.id } : a)),
+          };
+          return { conversations: { ...s.conversations, [conversationId]: { ...c, messages } } };
+        });
         flushPersist();
       },
 
