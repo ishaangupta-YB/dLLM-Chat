@@ -20,7 +20,13 @@ Handoffs between workstreams: `docs/v3/HANDOFF.md`. Reports: `reports/v3/<workst
 - [x] 2D vision computer use (merged; not run against a real Anthropic key): `lib/agents/computer-agent.ts` (`@e2b/claude-toolsets`, BYOK Anthropic), disabled without a key
 
 ## Phase 3 integration (coordinator)
-- [ ] Merge workstreams, full typecheck/lint/unit, e2e with `SANDBOX_MOCK=1`
-- [ ] Live checklist (plan.md section 11) with the owner's key
-- [ ] Security review (tokens, 404s, key leaks in bundles/streams/logs), docs (README env, ARCHITECTURE v3)
-- [ ] Owner setup guide (Vercel env, E2B console spend limit, optional webhook)
+- [x] Merge workstreams, full typecheck/lint/unit (643 tests), e2e with `SANDBOX_MOCK=1` (all v3 specs green; v2 failures reproduce on the v2 baseline: no Mercury key here)
+- [x] Live E2B checks: templates, HMR, pause/resume, VNC auth, browser tools 15/15 (model-in-the-loop items need a Mercury/Anthropic key: open)
+- [x] Security review (tokens, 404s, reaper/webhook auth, mock gating, key leaks in bundle), docs (README env, ARCHITECTURE v3)
+- [x] Owner setup guide: docs/v3/SETUP.md
+
+## Open (needs keys or owner)
+- [ ] Live model-in-the-loop runs (Mercury key), vision run (Anthropic key)
+- [ ] Confirm view-only VNC password rejects input
+- [ ] Next.js engine in the UI (template built, not wired)
+- [ ] Code-mode project files to IndexedDB (localStorage ~5 MB limit)
