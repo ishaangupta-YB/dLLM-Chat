@@ -11,7 +11,7 @@ import { APP_TAG, METADATA_VERSION, POLICY, type SandboxKind } from './policy';
 import { getBackend, listRunning, planCapacity, reapDecision, takeCreateToken } from './quota';
 import { SandboxIdSchema, type SandboxRef } from './types';
 
-export { authorize, authorizeOptional, type SandboxAuth, type AuthResult } from './access';
+export { authorize, authorizeOptional, checkRequestAccess, type SandboxAuth, type AuthResult } from './access';
 export { SandboxError } from './client';
 export { signSandboxToken, verifySandboxToken } from './ownership';
 
@@ -55,7 +55,9 @@ function templateFor(kind: SandboxKind): string {
 let desktopFallbackUntil = 0;
 
 function metadata(auth: SandboxAuth, kind: SandboxKind, conversationId: string, tag: string): Record<string, string> {
-  return { app: APP_TAG, owner: auth.ownerHash, kind, conv: conversationId, v: METADATA_VERSION, rq: tag };
+  const md: Record<string, string> = { app: APP_TAG, owner: auth.ownerHash, kind, conv: conversationId, v: METADATA_VERSION, rq: tag };
+  if (auth.client && !auth.byok) md.ip = auth.client;
+  return md;
 }
 
 function makeRef(kind: SandboxKind, id: string, owner: string, info: Pick<SandboxInfoLite, 'startedAt'> | null, now: number): SandboxRef {
@@ -90,6 +92,7 @@ async function prepareCreate(
     maxRunning: cfg.maxRunning,
     // A BYOK key bills its owner; the global cap protects the server key.
     enforceCap: !auth.byok,
+    client: auth.client,
   });
   if (plan.reuse) return plan.reuse;
   takeCreateToken(auth.ownerHash);

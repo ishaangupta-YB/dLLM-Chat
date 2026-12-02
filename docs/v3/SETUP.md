@@ -9,12 +9,12 @@ Everything below is what the owner does once. The code needs nothing else.
 | `INCEPTION_API_KEY` | your Mercury key | yes (already set for v2) |
 | `E2B_API_KEY` | your E2B key (the same value as `SANDBOX_KEY`; either name works) | yes, for sandboxes |
 | `SANDBOX_TOKEN_SECRET` | 32+ random characters, e.g. output of `openssl rand -base64 48` | yes in production (sandbox routes return 503 without it) |
-| `SANDBOX_ACCESS_CODE` | a code you choose; you type it once in Settings → Sandbox & computer use | yes, unless `SANDBOX_OPEN=1` |
+| `SANDBOX_ACCESS_CODE` | a code you choose; users type it once in Settings → Sandbox & computer use | optional: without it, everyone can use your E2B key within the caps (2 running per network, 1 per user per type, 6 total). Set it to restrict. `SANDBOX_OPEN=0` closes the server key entirely |
 | `CRON_SECRET` | 32+ random characters | recommended (protects the daily reaper; Vercel sends it to the cron automatically) |
 | `WEBHOOK_KEY` | random string; the same value goes in the E2B webhook's signature secret (step 3). `E2B_WEBHOOK_SECRET` is also accepted | optional |
 | `ANTHROPIC_API_KEY` | Anthropic key | optional, enables Desktop (vision) for everyone; users can instead add their own in Settings |
 
-Do not set `SANDBOX_MOCK` in Vercel (it is ignored there anyway). Do not set `SANDBOX_OPEN=1` on a public URL unless you accept anyone spending your credit up to the caps.
+Do not set `SANDBOX_MOCK` in Vercel (it is ignored there anyway). With no access code the server key is public: keep the E2B monthly spend limit set (step 2).
 
 Global Config (already connected as `d-llm-chat-global-config`): optional. Add an item with key `sandbox`:
 
@@ -54,7 +54,7 @@ Limitation: the daily budget total is kept in memory per server instance, so on 
 
 ## 4. Try it
 
-1. Open the app → Settings → Sandbox & computer use → enter the access code.
+1. If you set `SANDBOX_ACCESS_CODE`: open the app → Settings → Sandbox & computer use → enter it. Otherwise skip this step.
 2. Code mode → engine picker → Sandbox (React + Vite) → ask for an app. Preview is the live dev server.
 3. Chat → Computer pill → Browser → ask "Open news.ycombinator.com and list the top 3 stories". Watch the live card; try Take over and Hand back.
 

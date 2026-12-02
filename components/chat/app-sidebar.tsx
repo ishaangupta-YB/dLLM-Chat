@@ -383,10 +383,11 @@ export function AppSidebar() {
               href={LINKEDIN_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Built by ishaangupta1201 (opens LinkedIn in a new tab)"
+              aria-label="Built by ishaangupta1201, 2025 (opens LinkedIn in a new tab)"
               className="min-w-0 truncate rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[collapsible=icon]:hidden"
             >
               Built by <span className="font-medium underline-offset-2 hover:underline">ishaangupta1201</span>
+              <span className="text-muted-foreground/70"> · 2025</span>
             </a>
           </div>
         </SidebarFooter>

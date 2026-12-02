@@ -54,8 +54,8 @@ Open http://localhost:3000.
 | `INCEPTION_BASE_URL` | no | Override `https://api.inceptionlabs.ai/v1`. |
 | `E2B_API_KEY` | for sandboxes (or `SANDBOX_KEY`) | E2B key for Code sandboxes, browser and computer use. Server only. Users can also bring their own in Settings. |
 | `SANDBOX_TOKEN_SECRET` | for sandboxes in production | 32+ random characters. Root secret for sandbox ownership tokens, signed approvals and VNC passwords. Changing it invalidates live sessions. |
-| `SANDBOX_ACCESS_CODE` | one of these two | Access code users enter in Settings to use the server's E2B key. |
-| `SANDBOX_OPEN` | one of these two | `1` lets anyone use the server's E2B key (quotas still apply). Not recommended on a public URL. |
+| `SANDBOX_ACCESS_CODE` | no | When set, users must enter this code in Settings to use the server's E2B key. Unset: open to everyone within the caps (2 running per network, 1 per user per type, 6 total). |
+| `SANDBOX_OPEN` | no | `1` opens the server key even when an access code is set; `0` closes it entirely. |
 | `CRON_SECRET` | recommended | Protects `/api/sandbox/reap` (Vercel sends it automatically to the daily cron). |
 | `WEBHOOK_KEY` | no (or `E2B_WEBHOOK_SECRET`) | Signature secret of the E2B lifecycle webhook at `/api/sandbox/webhook` (cost log and daily budget). |
 | `GLOBAL_CONFIG` / `EDGE_CONFIG` | no | Vercel Global Config connection string. Item `sandbox` = `{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }` overrides policy without a redeploy (`enabled:false` is a kill switch). |

@@ -178,6 +178,9 @@ export async function POST(req: NextRequest) {
       const system = [
         voice ? VOICE_PROMPT : SYSTEM_PROMPT,
         resolved.tools.length ? resolved.systemHint : undefined,
+        tools.length
+          ? 'When you need several tool calls that do not depend on each other (e.g. searches on different subtopics, or fetching several URLs), request them all in the same turn: they run in parallel. Only wait for a result when the next call needs it.'
+          : undefined,
         computer
           ? `${resolved.tools.length ? '' : 'You can call tools. Use them when they help; answer directly when they are not needed.\n'}${computer.hint}`
           : undefined,

@@ -726,15 +726,15 @@ function SandboxKeys() {
           <MonitorPlayIcon className="size-4 text-primary" /> Sandbox &amp; computer use
         </h3>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          The Computer tools run a real browser or desktop in an E2B cloud sandbox. Use the site owner&apos;s sandboxes
-          with an access code, or bring your own keys. Like the keys above, they stay in this browser.
+          The Computer tools and the React + Vite engine run in an E2B cloud sandbox. The site&apos;s own sandboxes work
+          without a key; bring your own keys only if you want them billed to you. Keys stay in this browser.
         </p>
       </div>
       <KeyField
         name="sandboxAccess"
-        label="Sandbox access code"
+        label="Sandbox access code (optional)"
         placeholder="Access code"
-        help="Lets you use the site owner's E2B key. Ask the owner for a code."
+        help="Only needed if the site owner restricts sandboxes with a code."
       />
       <KeyField
         name="e2b"

@@ -9,6 +9,11 @@ import type { SandboxKind } from './policy';
 // guesses an id.
 
 /** HMAC-SHA256(subkey('owner-hash'), ownerId) hex, first 32 chars. */
+/** Keyed hash of the caller's IP, stored in sandbox metadata for the per-network cap (never the raw IP). */
+export function clientHash(ip: string): string {
+  return createHmac('sha256', subkey('owner-hash')).update(`ip\u0000${ip}`).digest('hex').slice(0, 24);
+}
+
 export function ownerHash(ownerId: string): string {
   return createHmac('sha256', subkey('owner-hash')).update(ownerId).digest('hex').slice(0, 32);
 }

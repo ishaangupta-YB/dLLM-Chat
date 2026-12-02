@@ -25,6 +25,7 @@ const pathParam = { type: 'string', description: 'Relative path, e.g. index.html
 export function createFileTools(state: FileToolsState): AgentTool[] {
   const write_file: AgentTool = {
     name: 'write_file',
+    sequential: true,
     description:
       'Create or overwrite a file with its COMPLETE content. Use for new files and for changes touching a large part of a file. Never abbreviate or use placeholders.',
     parameters: {
@@ -61,6 +62,7 @@ export function createFileTools(state: FileToolsState): AgentTool[] {
 
   const edit_file: AgentTool = {
     name: 'edit_file',
+    sequential: true,
     description:
       'Replace one exact snippet in an existing file. `search` must match the current file content exactly once (whitespace included); include a few surrounding lines to make it unique. For several separate changes call edit_file several times, or use write_file.',
     parameters: {
@@ -99,6 +101,7 @@ export function createFileTools(state: FileToolsState): AgentTool[] {
 
   const delete_file: AgentTool = {
     name: 'delete_file',
+    sequential: true,
     description: 'Delete a file from the project.',
     parameters: { type: 'object', additionalProperties: false, required: ['path'], properties: { path: pathParam } },
     label: (a) => `Deleting ${typeof a.path === 'string' ? a.path : 'file'}`,

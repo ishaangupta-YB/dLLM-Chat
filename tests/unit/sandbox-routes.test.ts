@@ -208,7 +208,10 @@ describe('sandbox routes end to end (mock backend)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ enabled: false, reason: 'no_key' });
     env.SANDBOX_KEY = 'e2b_server';
+    env.SANDBOX_ACCESS_CODE = 'code-1234';
     expect(await (await call('status', {})).json()).toMatchObject({ enabled: false, reason: 'access_required' });
+    delete env.SANDBOX_ACCESS_CODE;
+    expect(await (await call('status', {})).json()).toMatchObject({ enabled: true, running: 0 });
     env.SANDBOX_OPEN = '1';
     expect(await (await call('status', {})).json()).toMatchObject({ enabled: true, running: 0 });
   });

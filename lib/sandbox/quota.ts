@@ -1,7 +1,7 @@
 import 'server-only';
 import { realBackend, SandboxError, type SandboxBackend, type SandboxInfoLite } from './client';
 import { mockBackend, isMockEnabled } from './mock';
-import { APP_TAG, CREATE_BURST, CREATE_WINDOW_MS, METADATA_VERSION, POLICY, type SandboxKind } from './policy';
+import { APP_TAG, CREATE_BURST, CREATE_WINDOW_MS, MAX_PER_CLIENT, METADATA_VERSION, POLICY, type SandboxKind } from './policy';
 
 // Quotas (plan.md section 5): per-owner create bucket, global running cap,
 // one active sandbox per owner per kind. Plus the reaper's pure decision.
@@ -56,12 +56,23 @@ export interface CapacityPlan {
  */
 export function planCapacity(
   running: SandboxInfoLite[],
-  opts: { owner: string; kind: SandboxKind; requestTag: string; maxRunning: number; enforceCap: boolean },
+  opts: { owner: string; kind: SandboxKind; requestTag: string; maxRunning: number; enforceCap: boolean; client?: string },
 ): CapacityPlan {
   const mine = running.filter((s) => s.metadata.owner === opts.owner && s.metadata.kind === opts.kind);
   const reuse = mine.find((s) => s.metadata.rq === opts.requestTag) ?? null;
   if (reuse) return { reuse, replace: [], running: running.length };
   const after = running.length - mine.length;
+  if (opts.enforceCap && opts.client) {
+    // Owner ids are generated in the browser, so cap per network too.
+    const net = running.filter((s) => s.metadata.ip === opts.client && !mine.includes(s)).length;
+    if (net >= MAX_PER_CLIENT) {
+      throw new SandboxError(
+        'Too many sandboxes are running from your network. Close one, or try again in a few minutes.',
+        429,
+        'quota',
+      );
+    }
+  }
   if (opts.enforceCap && after >= opts.maxRunning) {
     throw new SandboxError(
       'All sandboxes are busy right now. Try again in a few minutes.',

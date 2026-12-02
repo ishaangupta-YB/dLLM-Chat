@@ -19,7 +19,7 @@ export function sandboxAvailability(status: SandboxFeatureStatus | null): Availa
   if (!status || status.enabled) return { available: true };
   switch (status.reason) {
     case 'access_required':
-      return { available: false, reason: 'Needs an access code or your own E2B key', settings: true };
+      return { available: false, reason: 'Needs the site access code or your own E2B key', settings: true };
     case 'no_key':
       return { available: false, reason: 'Needs an E2B key', settings: true };
     case 'budget':

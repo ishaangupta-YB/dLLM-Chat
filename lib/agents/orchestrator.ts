@@ -166,6 +166,7 @@ export const ROUTING_HINT = routingHint(['browse', 'computer', 'ask_user']);
 
 export const askUserTool: AgentTool = {
   name: 'ask_user',
+  sequential: true,
   description:
     'Ask the user one clear question and end your turn. Use it when the goal is ambiguous or you need personal details or a choice only the user can make. Not for approving risky browser actions (those ask automatically).',
   parameters: {
@@ -226,6 +227,7 @@ export async function buildComputerTools(opts: ComputerToolsOptions): Promise<Co
   if (opts.browser !== false) {
     tools.push({
       name: 'browse',
+      sequential: true,
       description:
         'Use a real web browser (Chromium in a private cloud sandbox the user can watch) to complete a task that needs JavaScript pages, clicking through several pages, filling forms, or reading data that web_search/fetch_url cannot get. The browser agent does not see this chat: give a complete, self-contained task and optionally a start_url. Returns JSON {summary, data?, sources}.',
       parameters: {

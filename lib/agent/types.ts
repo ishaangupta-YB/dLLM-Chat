@@ -67,6 +67,13 @@ export interface AgentTool {
   label?: (args: Record<string, unknown>) => string;
   /** Per-tool timeout (ms). Default 25s. */
   timeoutMs?: number;
+  /**
+   * Changes state (files, processes, a shared browser) or depends on earlier
+   * changes. When the model asks for several tools in one turn, read-only tools
+   * run in parallel; a sequential tool waits for every call before it and
+   * blocks the calls after it, so the model's order is kept.
+   */
+  sequential?: boolean;
   execute: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult>;
   /**
    * v3: approval policy, enforced in code by the runtime (plan.md 6.4).

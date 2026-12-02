@@ -16,7 +16,7 @@ class SandboxError extends Error {
 const auth = { ownerId: 'o'.repeat(32), ownerHash: 'h'.repeat(32), apiKey: 'k', byok: true };
 const server = {
   SandboxError,
-  authorizeOptional: vi.fn(async (): Promise<typeof auth | null> => auth),
+  checkRequestAccess: vi.fn(async (): Promise<unknown> => ({ ok: true, auth })),
   connectOwned: vi.fn(),
   createSandbox: vi.fn(),
   touch: vi.fn(async () => {}),
@@ -75,7 +75,7 @@ async function call(body: unknown): Promise<{ status: number; events: ChatStream
 
 beforeEach(() => {
   vi.clearAllMocks();
-  server.authorizeOptional.mockResolvedValue(auth);
+  server.checkRequestAccess.mockResolvedValue({ ok: true, auth });
 });
 
 describe('vite body schema', () => {
@@ -121,10 +121,17 @@ describe('handleViteRequest', () => {
   });
 
   it('explains how to enable sandboxes when access is unavailable', async () => {
-    server.authorizeOptional.mockResolvedValue(null);
+    server.checkRequestAccess.mockResolvedValue({ ok: false, status: 503, code: 'disabled', reason: 'no_key', message: 'x' });
     const r = await call(base);
     expect(r.events[0]).toEqual({ t: 'error', message: SANDBOX_OFF_MESSAGE });
     expect(SANDBOX_OFF_MESSAGE).toMatch(/E2B/);
+    expect(server.createSandbox).not.toHaveBeenCalled();
+  });
+
+  it('passes on the specific reason (budget, kill switch, access code) with the HTML fallback hint', async () => {
+    server.checkRequestAccess.mockResolvedValue({ ok: false, status: 429, code: 'budget', reason: 'budget', message: "Today's sandbox budget is used up." });
+    const r = await call(base);
+    expect(r.events[0]).toEqual({ t: 'error', message: `Today's sandbox budget is used up. You can also switch the engine back to "In-browser (HTML)".` });
     expect(server.createSandbox).not.toHaveBeenCalled();
   });
 

@@ -17,7 +17,7 @@ import { resolveTools } from '@/lib/agent/tools';
 import type { AgentTool, ApprovalContext } from '@/lib/agent/types';
 import { jsonError } from '@/lib/server/guard';
 import { UpstreamError } from '@/lib/server/inception';
-import { authorizeOptional, connectOwned, createSandbox, SandboxError, type SandboxAuth } from '@/lib/sandbox/server';
+import { checkRequestAccess, connectOwned, createSandbox, SandboxError, type SandboxAuth } from '@/lib/sandbox/server';
 import { POLICY } from '@/lib/sandbox/policy';
 import { isMockEnabled } from '@/lib/sandbox/mock';
 import { CODE_AGENT_MAX_STEPS, createCodeAgentTools, newCodeState, VITE_SYSTEM_PROMPT, viteFilesContext } from '@/lib/agents/code-agent';
@@ -26,7 +26,13 @@ import { ViteBodySchema, type ViteBody } from './schema';
 import { emitSourceSnapshot, syncMirrorToSandbox } from './sync';
 
 export const SANDBOX_OFF_MESSAGE =
-  'The React + Vite engine needs a cloud sandbox, which is not available right now. Add your own E2B API key (or the access code from the site owner) in Settings → Keys, or switch the engine back to "In-browser (HTML)".';
+  'The React + Vite engine needs a cloud sandbox, which is not available right now. Add your own E2B API key in Settings → Keys, or switch the engine back to "In-browser (HTML)".';
+
+/** The specific reason access failed (access code, kill switch, budget), with the HTML fallback hint. */
+function accessMessage(reason: string, message: string): string {
+  if (reason === 'no_key' || reason === 'no_secret') return SANDBOX_OFF_MESSAGE;
+  return `${message} You can also switch the engine back to "In-browser (HTML)".`;
+}
 
 const STREAM_HEADERS = {
   'Content-Type': 'application/x-ndjson; charset=utf-8',
@@ -62,7 +68,8 @@ export async function handleViteRequest(req: NextRequest, raw: unknown): Promise
   const parsed = ViteBodySchema.safeParse(raw);
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? 'Invalid request.', 400, 'bad_request');
   const body = parsed.data;
-  const auth = await authorizeOptional(req);
+  const access = await checkRequestAccess(req);
+  const auth: SandboxAuth | null = access.ok ? access.auth : null;
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -86,7 +93,7 @@ export async function handleViteRequest(req: NextRequest, raw: unknown): Promise
       };
 
       if (!auth) {
-        emit({ t: 'error', message: SANDBOX_OFF_MESSAGE });
+        emit({ t: 'error', message: access.ok ? SANDBOX_OFF_MESSAGE : accessMessage(access.reason, access.message) });
         emit({ t: 'finish', reason: 'error' });
         close();
         return;

@@ -250,6 +250,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const write_file: AgentTool = {
     name: 'write_file',
+    sequential: true,
     description:
       'Create or overwrite a project file with its COMPLETE content (parent folders are created). Never abbreviate or use placeholders.',
     parameters: {
@@ -283,6 +284,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const edit_file: AgentTool = {
     name: 'edit_file',
+    sequential: true,
     description:
       'Replace one exact snippet in an existing file. `search` must match the current content exactly once (whitespace included); include a few surrounding lines to make it unique.',
     parameters: {
@@ -325,6 +327,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const delete_file: AgentTool = {
     name: 'delete_file',
+    sequential: true,
     description: 'Delete a project file.',
     parameters: { type: 'object', additionalProperties: false, required: ['path'], properties: { path: pathParam } },
     label: (a) => `Deleting ${str(a.path) || 'file'}`,
@@ -382,6 +385,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const run_command: AgentTool = {
     name: 'run_command',
+    sequential: true,
     description:
       'Run ONE simple command in the project folder (no pipes, redirects, globs, variables or "&&"). Runs without asking: npm run <script>, npm ls, npx vite ..., npx tsc ..., ls, cat, head, tail, wc. Anything else asks the user first. Times out after 120 s; do not start long-running servers (the dev server is already running).',
     parameters: {
@@ -420,6 +424,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const install_packages: AgentTool = {
     name: 'install_packages',
+    sequential: true,
     description: `Install npm packages into the project (npm install --save). Up to ${MAX_PACKAGES_PER_CALL} per call, e.g. ["zustand", "date-fns@4.1.0", "@tanstack/react-query"]. Popular packages install directly; others ask the user. Never install packages that are already in package.json.`,
     parameters: {
       type: 'object',
@@ -474,6 +479,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const dev_logs: AgentTool = {
     name: 'dev_logs',
+    sequential: true,
     description: 'Show the last lines of the Vite dev server log (compile errors, HMR updates). Use after changes to catch runtime build errors.',
     parameters: {
       type: 'object',
@@ -494,6 +500,7 @@ export function createSandboxCodeTools(opts: SandboxCodeToolsOptions): AgentTool
 
   const check: AgentTool = {
     name: 'check',
+    sequential: true,
     description: 'Type-check and lint the project (npm run check). Returns "Check passed." or the errors. Run it after every set of changes and fix what it reports.',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     label: () => 'Checking the project',

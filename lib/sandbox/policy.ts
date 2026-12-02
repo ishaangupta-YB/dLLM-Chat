@@ -50,6 +50,8 @@ export const POLICY: Record<SandboxKind, KindPolicy> = {
 
 /** Global running sandboxes across all owners (Hobby allows 10; keep headroom). */
 export const MAX_RUNNING = 6;
+/** Running server-key sandboxes per caller network (IP), across owner ids. */
+export const MAX_PER_CLIENT = 2;
 /** Per-owner create bucket: CREATE_BURST creates per CREATE_WINDOW_MS. */
 export const CREATE_BURST = 3;
 export const CREATE_WINDOW_MS = 10 * MIN;

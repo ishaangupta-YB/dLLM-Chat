@@ -96,9 +96,30 @@ describe('checkAccess matrix', () => {
     expect(await access.checkAccess({ owner: OWNER })).toMatchObject({ ok: false, status: 401 });
   });
 
-  it('no access code configured and not open: nobody gets the server key', async () => {
+  it('no access code configured: the server key is open; SANDBOX_OPEN=0 closes it', async () => {
     env.SANDBOX_KEY = 'e2b_server';
+    expect((await access.checkAccess({ owner: OWNER, access: '' })).ok).toBe(true);
+    env.SANDBOX_OPEN = '0';
     expect(await access.checkAccess({ owner: OWNER, access: '' })).toMatchObject({ ok: false, status: 401 });
+  });
+
+  it('an access code, when set, is required (config.open:false does not override it)', async () => {
+    env.SANDBOX_KEY = 'e2b_server';
+    env.SANDBOX_ACCESS_CODE = 'letmein';
+    env.EDGE_CONFIG = 'https://example.test';
+    globalConfigGet.mockResolvedValue({ open: false });
+    config.resetSandboxConfigCache();
+    expect(await access.checkAccess({ owner: OWNER })).toMatchObject({ ok: false, status: 401 });
+    expect((await access.checkAccess({ owner: OWNER, access: 'letmein' })).ok).toBe(true);
+  });
+
+  it('hashes the caller IP for the server key only, never stores it raw', async () => {
+    env.SANDBOX_KEY = 'e2b_server';
+    const r = await access.checkAccess({ owner: OWNER, ip: '203.0.113.7' });
+    expect(r.ok && r.auth.client).toMatch(/^[0-9a-f]{24}$/);
+    expect(r.ok && r.auth.client).not.toContain('203');
+    const local = await access.checkAccess({ owner: OWNER, ip: 'local' });
+    expect(local.ok && local.auth.client).toBeUndefined();
   });
 
   it('SANDBOX_OPEN=1 or config.open opens the server key', async () => {

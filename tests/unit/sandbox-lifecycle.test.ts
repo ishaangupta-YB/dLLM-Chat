@@ -121,6 +121,25 @@ describe('create', () => {
     expect(p.replace).toHaveLength(1);
     expect(quota.planCapacity(running, { owner: 'a', kind: 'code', requestTag: 'x', maxRunning: 0, enforceCap: true }).reuse).toBeTruthy();
   });
+
+  it('planCapacity caps running sandboxes per network across owner ids (server key only)', () => {
+    const mk = (owner: string, kind: string, ip?: string) => ({
+      sandboxId: Math.random().toString(36).slice(2),
+      metadata: { owner, kind, rq: 'x', ...(ip ? { ip } : {}) },
+      state: 'running' as const,
+      startedAt: new Date(),
+      endAt: new Date(),
+      cpuCount: 2,
+      memoryMB: 2048,
+    });
+    const running = [mk('a', 'code', 'net1'), mk('b', 'desktop', 'net1'), mk('c', 'code', 'net2')];
+    const base = { kind: 'code' as const, requestTag: 'q', maxRunning: 6 };
+    expect(() => quota.planCapacity(running, { ...base, owner: 'z', enforceCap: true, client: 'net1' })).toThrow(/your network/);
+    // Replacing your own sandbox does not count against your network.
+    expect(quota.planCapacity(running, { ...base, owner: 'a', enforceCap: true, client: 'net1' }).replace).toHaveLength(1);
+    expect(() => quota.planCapacity(running, { ...base, owner: 'z', enforceCap: true, client: 'net2' })).not.toThrow();
+    expect(() => quota.planCapacity(running, { ...base, owner: 'z', enforceCap: false, client: 'net1' })).not.toThrow();
+  });
 });
 
 describe('ownership: 404, never 403', () => {

@@ -65,7 +65,7 @@ export interface RunAgentResult {
   sources: SourceRef[];
 }
 
-interface StreamedCall {
+export interface StreamedCall {
   id: string;
   name: string;
   args: string;
@@ -248,7 +248,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
       })),
     });
 
-    const results = await Promise.all(runnable.map((c) => runTool(c, byName, emit, signal, { approvals, pause })));
+    const results = await runBatch(runnable, byName, (c) => runTool(c, byName, emit, signal, { approvals, pause }));
     for (const r of results) {
       messages.push({ role: 'tool', tool_call_id: r.id, content: r.content });
       for (const s of r.sources) {
@@ -265,6 +265,35 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
     emit({ t: 'usage', usage });
   }
   return { text: lastText, paused, usage, sources: allSources };
+}
+
+/**
+ * Runs one turn's tool calls: consecutive read-only calls in parallel,
+ * sequential calls alone and in order. Results keep the call order.
+ */
+export async function runBatch<T>(
+  calls: StreamedCall[],
+  byName: Map<string, AgentTool>,
+  run: (call: StreamedCall) => Promise<T>,
+): Promise<T[]> {
+  const out: T[] = new Array(calls.length);
+  let group: number[] = [];
+  const flush = async () => {
+    const idx = group;
+    group = [];
+    const rs = await Promise.all(idx.map((i) => run(calls[i])));
+    idx.forEach((i, k) => (out[i] = rs[k]));
+  };
+  for (let i = 0; i < calls.length; i++) {
+    if (byName.get(calls[i].name)?.sequential) {
+      await flush();
+      out[i] = await run(calls[i]);
+    } else {
+      group.push(i);
+    }
+  }
+  await flush();
+  return out;
 }
 
 async function runTool(

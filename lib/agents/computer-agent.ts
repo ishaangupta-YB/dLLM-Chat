@@ -262,6 +262,7 @@ export function createComputerTool(opts: ComputerToolOptions & Internals): Agent
   const now = opts.now ?? Date.now;
   return {
     name: 'computer',
+    sequential: true,
     description:
       'Operate the shared Linux desktop (any desktop app, native dialogs, canvas-heavy pages) with a vision model that sees screenshots. ' +
       'Use only when the text browser cannot do the job. Give one clear, self-contained task. Typing and key presses ask the user first; ' +
@@ -434,6 +435,7 @@ export function createComputerActionTool(
 ): AgentTool {
   return {
     name: 'computer_action',
+    sequential: true,
     description: 'Execute exactly one desktop action (normally one the user just approved).',
     parameters: {
       type: 'object',

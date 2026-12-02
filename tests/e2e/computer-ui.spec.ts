@@ -208,7 +208,7 @@ test.describe('Computer pill', () => {
     await startApp(page, {}, { enabled: false, reason: 'access_required', computerUse: false, running: 0, maxRunning: 6 });
     await page.getByTestId('computer-pill').click();
     const browser = page.getByTestId('computer-item-browser');
-    await expect(browser).toContainText('Needs an access code or your own E2B key');
+    await expect(browser).toContainText('Needs the site access code or your own E2B key');
     await expect(browser.getByRole('switch', { name: 'Browser' })).toBeDisabled();
     await expect(browser.getByRole('button', { name: /Open Settings/ })).toBeVisible();
   });
@@ -222,7 +222,7 @@ test.describe('Sandbox keys in settings', () => {
     const dialog = page.getByTestId('settings-dialog');
     await expect(dialog.getByTestId('sandbox-keys')).toBeVisible();
     await expect(dialog.getByTestId('sandbox-keys')).toContainText('billed to you');
-    await dialog.getByLabel('Sandbox access code').fill('letmein-2026');
+    await dialog.getByLabel('Sandbox access code (optional)').fill('letmein-2026');
     await dialog.getByLabel('E2B API key (optional)').fill('e2b_test_key_abcd');
     await dialog.getByLabel('Anthropic API key (optional)').fill('sk-ant-test-wxyz');
     await expect(dialog.getByText('saved · …abcd')).toBeVisible();

@@ -493,7 +493,8 @@ export function createBrowserTools(opts: BrowserToolsOptions): { tools: AgentToo
       },
     },
   ];
-  return { tools, state };
+  // One shared page: even reads (snapshot, extract) must see earlier actions.
+  return { tools: tools.map((t) => ({ ...t, sequential: true })), state };
 }
 
 export const BROWSER_TOOL_NAMES = [
