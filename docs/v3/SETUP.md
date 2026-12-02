@@ -12,6 +12,8 @@ Everything below is what the owner does once. The code needs nothing else.
 | `SANDBOX_ACCESS_CODE` | a code you choose; users type it once in Settings → Sandbox & computer use | optional: without it, everyone can use your E2B key within the caps (2 running per network, 1 per user per type, 6 total). Set it to restrict. `SANDBOX_OPEN=0` closes the server key entirely |
 | `CRON_SECRET` | 32+ random characters | recommended (protects the daily reaper; Vercel sends it to the cron automatically) |
 | `WEBHOOK_KEY` | random string; the same value goes in the E2B webhook's signature secret (step 3). `E2B_WEBHOOK_SECRET` is also accepted | optional |
+| `MCP_API_KEYS` | comma-separated long random keys for `/api/mcp` (cloud browser for other agents, see [MCP.md](MCP.md)) | optional; the built-in tester key works without it |
+| `MCP_DISABLE_DEFAULT_KEY` | `1` to turn off the built-in tester key | optional |
 | `ANTHROPIC_API_KEY` | Anthropic key | optional, enables Desktop (vision) for everyone; users can instead add their own in Settings |
 
 Do not set `SANDBOX_MOCK` in Vercel (it is ignored there anyway). With no access code the server key is public: keep the E2B monthly spend limit set (step 2).
@@ -51,6 +53,18 @@ curl -X POST https://api.e2b.app/events/webhooks -H "X-API-Key: $E2B_API_KEY" -H
 What the endpoint does: verifies `e2b-signature` (base64 SHA-256 of secret + raw body, constant-time compare) before parsing, rejects signature versions other than `v1`, caps the body at 64 KB, dedupes retries by event `id`, counts only events stamped with the current UTC day, and logs no sandbox ids or owner hashes (a sandbox id opens its public preview). No `WEBHOOK_KEY` means 503 and nothing is recorded.
 
 Limitation: the daily budget total is kept in memory per server instance, so on Vercel it is approximate. The E2B console spend limit is the real cap.
+
+## 3b. Android engine (Code mode → engine picker → Android)
+
+- Builder: template `dllm-android-builder` (JDK 17, Android SDK 35, Gradle 8.11.1, Kotlin 2.1 + Compose starter with every dependency cached and the Gradle daemon warm; 4 vCPU / 6 GiB, about $0.30/h). Already built on your team; rebuild with `npm run templates:build -- android` after changing `lib/sandbox/templates/android/**`. Pauses after 10 minutes idle, deleted by E2B after 3 days paused. Network: Google Maven, Maven Central, Gradle and GitHub only.
+- Device: E2B's stock `android-16` template (Android 16, x86_64, 720x1280, 8 vCPU / 4 GiB, about $0.47/h). Started on the first run of the app, killed after 5 minutes idle or 30 minutes per run. A small server inside it streams the screen (MJPEG, ~5 fps) and takes taps/typing; both URLs carry per-device secrets derived from `SANDBOX_TOKEN_SECRET` and go only to the owner.
+- An Android session uses two sandboxes, so the per-network cap is 3 running sandboxes.
+- Turns longer than ~170 s stop between steps and the browser continues them automatically (Vercel's 300 s function limit).
+- Live tests (cost a few cents, need SANDBOX_KEY and SANDBOX_TOKEN_SECRET): `npx vitest run --config tests/live/vitest.live.config.ts`.
+
+## 3c. Cloud browser MCP server
+
+Other agents can use the browser through `/api/mcp`; see [MCP.md](MCP.md).
 
 ## 4. Try it
 

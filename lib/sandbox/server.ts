@@ -89,6 +89,7 @@ let desktopFallbackUntil = 0;
 function metadata(auth: SandboxAuth, kind: SandboxKind, conversationId: string, tag: string): Record<string, string> {
   const md: Record<string, string> = { app: APP_TAG, owner: auth.ownerHash, kind, conv: conversationId, v: METADATA_VERSION, rq: tag };
   if (auth.client && !auth.byok) md.ip = auth.client;
+  for (const [k, v] of Object.entries(auth.labels ?? {})) if (!(k in md) && /^[a-z]{1,8}$/.test(k)) md[k] = v.slice(0, 64);
   return md;
 }
 

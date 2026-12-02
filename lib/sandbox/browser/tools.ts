@@ -27,7 +27,7 @@ export type DriverCommand =
   | { cmd: 'goto'; url: string }
   | { cmd: 'snapshot' }
   | { cmd: 'click'; ref: string }
-  | { cmd: 'type'; ref: string; text: string; submit?: boolean }
+  | { cmd: 'type'; ref: string; text: string; submit?: boolean; allowSensitive?: boolean }
   | { cmd: 'select'; ref: string; value: string }
   | { cmd: 'scroll'; direction: 'up' | 'down' }
   | { cmd: 'back' }
@@ -36,7 +36,35 @@ export type DriverCommand =
   | { cmd: 'text' }
   | { cmd: 'screenshot' }
   | { cmd: 'inspect'; ref: string }
-  | { cmd: 'press'; key: string };
+  | { cmd: 'press'; key: string }
+  | { cmd: 'download'; url?: string; ref?: string };
+
+/** {{name}} placeholders for caller-declared secrets (MCP browser tasks). */
+const SECRET_RE = /\{\{\s*([A-Za-z][A-Za-z0-9_]{0,39})\s*\}\}/g;
+
+/** Replace declared {{name}} placeholders with their values. used: at least one was replaced. */
+export function fillSecrets(text: string, secrets: Record<string, string> | undefined): { text: string; used: boolean } {
+  if (!secrets) return { text, used: false };
+  let used = false;
+  const out = text.replace(SECRET_RE, (m, key: string) => {
+    if (!Object.hasOwn(secrets, key)) return m;
+    used = true;
+    return secrets[key];
+  });
+  return { text: out, used };
+}
+
+/** True when the text is only declared secret placeholders (and whitespace). */
+export function isOnlySecrets(text: string, secrets: Record<string, string> | undefined): boolean {
+  if (!secrets) return false;
+  let found = false;
+  const rest = text.replace(SECRET_RE, (m, key: string) => {
+    if (!Object.hasOwn(secrets, key)) return m;
+    found = true;
+    return '';
+  });
+  return found && rest.trim() === '';
+}
 
 export type DriverResult = { ok: true; url?: string; title?: string; [k: string]: unknown } | { ok: false; error: string; url?: string; title?: string };
 
@@ -211,12 +239,29 @@ export interface BrowserToolsOptions {
   /** Called by `done`. */
   onDone?: (result: { summary: string; data?: string }) => void;
   timeoutMs?: number;
+  /**
+   * Caller-declared secrets (MCP). The model types {{name}}; the real value
+   * is substituted only in the driver command and may go into password fields.
+   */
+  secrets?: Record<string, string>;
+  /** Offer browser_download (saves files to ~/Downloads with the page's cookies). */
+  downloads?: boolean;
+}
+
+export interface DownloadedFile {
+  path: string;
+  name: string;
+  size: number;
+  mime: string;
+  url: string;
 }
 
 export interface BrowserToolsState {
   /** Pages visited (deduplicated by URL), returned to the orchestrator as sources. */
   sources: SourceRef[];
   done?: { summary: string; data?: string };
+  /** Files saved by browser_download. */
+  downloads: DownloadedFile[];
 }
 
 const name = (n: string) => `${BROWSER_TOOL_PREFIX}${n}`;
@@ -225,7 +270,7 @@ const name = (n: string) => `${BROWSER_TOOL_PREFIX}${n}`;
 export function createBrowserTools(opts: BrowserToolsOptions): { tools: AgentTool[]; state: BrowserToolsState } {
   const { desktop } = opts;
   const timeoutMs = opts.timeoutMs ?? DRIVER_TIMEOUT_MS;
-  const state: BrowserToolsState = { sources: [] };
+  const state: BrowserToolsState = { sources: [], downloads: [] };
 
   const touch = () => {
     try {
@@ -341,7 +386,13 @@ export function createBrowserTools(opts: BrowserToolsOptions): { tools: AgentToo
         if (typeof args.text !== 'string') return { content: 'Error: text must be a string.' };
         if (args.text.length > LIMITS.text) return { content: `Error: text is longer than ${LIMITS.text} characters.` };
         const submit = args.submit === true;
-        return act(`type ${ref}${submit ? ' + Enter' : ''}`, { cmd: 'type', ref, text: args.text, submit }, submit ? { tool: name('type') } : undefined);
+        const filled = fillSecrets(args.text, opts.secrets);
+        // The label shows the placeholder, never the secret.
+        return act(
+          `type ${ref}${submit ? ' + Enter' : ''}`,
+          { cmd: 'type', ref, text: filled.text, submit, ...(filled.used ? { allowSensitive: true } : {}) },
+          submit ? { tool: name('type') } : undefined,
+        );
       },
     },
     {
@@ -469,6 +520,43 @@ export function createBrowserTools(opts: BrowserToolsOptions): { tools: AgentToo
         return { content: 'All websites are allowed for this browser session.' };
       },
     },
+    ...(opts.downloads
+      ? [
+          {
+            name: name('download'),
+            sequential: true,
+            description:
+              'Download a file (PDF, CSV, image, ...) by URL or by the ref of a link, using this browser session (cookies, login). Saves it for the caller and returns its name and size. Use this instead of clicking download buttons.',
+            parameters: {
+              type: 'object',
+              properties: { url: { type: 'string', description: 'Absolute http(s) URL of the file.' }, ref: refProp },
+              additionalProperties: false,
+            },
+            label: () => 'Downloading a file',
+            timeoutMs: timeoutMs + 30_000,
+            execute: async (args: Record<string, unknown>): Promise<ToolResult> => {
+              touch();
+              const ref = typeof args.ref === 'string' ? str(args.ref, LIMITS.ref) : undefined;
+              const url = typeof args.url === 'string' ? args.url.trim().slice(0, LIMITS.url) : undefined;
+              if (ref && badRef(ref)) return badRef(ref)!;
+              if (!ref && !url) return { content: 'Error: pass a url or a ref.' };
+              if (state.downloads.length >= 10) return { content: 'Error: at most 10 downloads per task.' };
+              const r = await runDriver(desktop, ref ? { cmd: 'download', ref } : { cmd: 'download', url }, timeoutMs + 25_000);
+              if (!r.ok) return { content: `[download] failed: ${oneLine(r.error, 300)}`, display: `Download failed: ${oneLine(r.error, 120)}` };
+              const file: DownloadedFile = {
+                path: String(r.path ?? ''),
+                name: oneLine(r.name, 120) || 'download',
+                size: Number(r.size) || 0,
+                mime: oneLine(r.mime, 100) || 'application/octet-stream',
+                url: oneLine(r.url, LIMITS.url),
+              };
+              if (!/^\/home\/user\/Downloads\/[^/]+$/.test(file.path)) return { content: '[download] failed: unexpected path' };
+              state.downloads.push(file);
+              return { content: `[download] saved ${file.name} (${file.mime}, ${file.size} bytes)`, display: `Downloaded ${file.name}` };
+            },
+          } satisfies AgentTool,
+        ]
+      : []),
     {
       name: name('done'),
       description:

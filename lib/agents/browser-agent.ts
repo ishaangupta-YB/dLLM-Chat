@@ -4,15 +4,7 @@ import 'server-only';
 // optional start page), summary out, via runSubAgent.
 import { STEPS } from '@/lib/sandbox/policy';
 import { createBrowserPolicy, domainsIn, type BrowserPolicy } from '@/lib/sandbox/browser/policy';
-import {
-  BROWSER_TOOL_PREFIX,
-  PAGE_OPEN,
-  createBrowserTools,
-  formatSnapshot,
-  normalizeUrl,
-  runDriver,
-  type DesktopLike,
-} from '@/lib/sandbox/browser/tools';
+import { BROWSER_TOOL_PREFIX, PAGE_OPEN, createBrowserTools, formatSnapshot, normalizeUrl, runDriver, type DesktopLike, type DownloadedFile } from '@/lib/sandbox/browser/tools';
 import { runSubAgent } from '@/lib/agent/subagent';
 import type { AgentMessage, ToolContext } from '@/lib/agent/types';
 import type { ChatStreamEvent } from '@/lib/chat/protocol';
@@ -80,6 +72,10 @@ export interface BrowseResult {
   paused: boolean;
   /** true when the step budget ran out (summary starts with [step-limit]). */
   stepLimit: boolean;
+  /** Files saved by browser_download (MCP tasks). */
+  downloads: DownloadedFile[];
+  /** The time budget (deadline) ended the run before it finished. */
+  outOfTime: boolean;
 }
 
 export interface BrowserAgentOptions {
@@ -93,6 +89,14 @@ export interface BrowserAgentOptions {
   maxSteps?: number;
   /** For tests: share a policy (allowed-domain store). */
   policy?: BrowserPolicy;
+  /** Caller-declared secrets typed via {{name}} placeholders (MCP). */
+  secrets?: Record<string, string>;
+  /** Offer browser_download (MCP). */
+  downloads?: boolean;
+  /** Applied to every tool result the model sees and to the final summary/data (e.g. scrub secrets). */
+  redact?: (s: string) => string;
+  /** Epoch ms: no new step after it. */
+  deadline?: number;
 }
 
 export async function runBrowserAgent(opts: BrowserAgentOptions): Promise<BrowseResult> {
@@ -108,14 +112,27 @@ export async function runBrowserAgent(opts: BrowserAgentOptions): Promise<Browse
   // Domains named in the task or start URL are allowed without asking.
   await policy.allowed.add(domainsIn(`${opts.task}\n${startUrl ?? ''}`)).catch(() => {});
 
-  const { tools, state } = createBrowserTools({
+  const created = createBrowserTools({
     desktop: opts.desktop,
     sandboxId: opts.sandboxId,
     touch: opts.touch,
     approval: policy.approval,
     onNavigated: (info) => policy.recordNavigation(info, false),
     onAllowAll: () => policy.allowed.setAllowAll(),
+    secrets: opts.secrets,
+    downloads: opts.downloads,
   });
+  const { state } = created;
+  const redact = opts.redact;
+  const tools = redact
+    ? created.tools.map((t) => ({
+        ...t,
+        execute: async (args: Record<string, unknown>, ctx: ToolContext) => {
+          const r = await t.execute(args, ctx);
+          return { ...r, content: redact(r.content), display: r.display === undefined ? undefined : redact(r.display) };
+        },
+      }))
+    : created.tools;
 
   // Open the start page server-side (saves a step) and include its snapshot.
   let task = `Task: ${opts.task.slice(0, 4000)}`;
@@ -175,14 +192,18 @@ export async function runBrowserAgent(opts: BrowserAgentOptions): Promise<Browse
       lastStep = step;
       return prepareBrowserMessages(messages);
     },
+    deadline: opts.deadline,
   });
 
   const paused = approvalPending;
+  const clean = redact ?? ((s: string) => s);
   return {
-    summary: finalSummary(r.summary),
-    data: state.done?.data,
+    summary: clean(finalSummary(r.summary)),
+    data: state.done?.data === undefined ? undefined : clean(state.done.data),
     sources: state.sources,
     paused,
     stepLimit: stepLimited(),
+    downloads: state.downloads,
+    outOfTime: r.outOfTime && !state.done,
   };
 }

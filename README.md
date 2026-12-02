@@ -57,6 +57,9 @@ Open http://localhost:3000.
 | `SANDBOX_ACCESS_CODE` | no | When set, users must enter this code in Settings to use the server's E2B key. Unset: open to everyone within the caps (2 running per network, 1 per user per type, 6 total). |
 | `SANDBOX_OPEN` | no | `1` opens the server key even when an access code is set; `0` closes it entirely. |
 | `CRON_SECRET` | recommended | Protects `/api/sandbox/reap` (Vercel sends it automatically to the daily cron). |
+| `MCP_API_KEYS` | no | Comma-separated API keys for the cloud browser MCP server at `/api/mcp` ([docs/v3/MCP.md](docs/v3/MCP.md)). |
+| `MCP_DISABLE_DEFAULT_KEY` | no | `1` turns off the built-in tester key for `/api/mcp`. |
+| `MCP_ALLOWED_ORIGINS` | no | Extra browser origins allowed to call `/api/mcp`. |
 | `WEBHOOK_KEY` | no (or `E2B_WEBHOOK_SECRET`) | Signature secret of the E2B lifecycle webhook at `/api/sandbox/webhook` (cost log and daily budget). |
 | `GLOBAL_CONFIG` / `EDGE_CONFIG` | no | Vercel Global Config connection string. Item `sandbox` = `{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }` overrides policy without a redeploy (`enabled:false` is a kill switch). |
 | `ANTHROPIC_API_KEY` | no | Enables vision computer use for everyone. `AI_VISION_MODEL` overrides the model. |

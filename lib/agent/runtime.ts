@@ -68,6 +68,8 @@ export interface RunAgentResult {
   paused: boolean;
   usage: MessageUsage;
   sources: SourceRef[];
+  /** The deadline stopped the run between steps. */
+  outOfTime: boolean;
 }
 
 export interface StreamedCall {
@@ -119,6 +121,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
   let finishReason: string | null = null;
   let lastText = '';
   let paused = false;
+  let outOfTime = false;
   const pause = () => {
     paused = true;
   };
@@ -146,6 +149,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
     // Serverless time budget: stop between steps and let the client continue.
     if (opts.deadline && step > 1 && Date.now() > opts.deadline) {
       finishReason = 'continue';
+      outOfTime = true;
       break;
     }
     if (tools.length) emit({ t: 'step', step });
@@ -274,7 +278,7 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
     emit({ t: 'finish', reason: finishReason });
     emit({ t: 'usage', usage });
   }
-  return { text: lastText, paused, usage, sources: allSources };
+  return { text: lastText, paused, usage, sources: allSources, outOfTime };
 }
 
 /**

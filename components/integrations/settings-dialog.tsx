@@ -1,10 +1,12 @@
 'use client';
 // Full settings: General, Tools & connectors (MCP), API keys (BYOK), Voice.
 // Opened from the sidebar footer and from the composer's Tools menu.
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
+  CheckIcon,
+  CopyIcon,
   ChevronDownIcon,
   EyeIcon,
   EyeOffIcon,
@@ -689,6 +691,8 @@ function KeysTab() {
       <Separator />
       <SandboxKeys />
       <Separator />
+      <McpServerInfo />
+      <Separator />
       <Collapsible>
         <CollapsibleTrigger className="group flex w-full items-center gap-2 text-left text-sm font-medium">
           Advanced
@@ -713,6 +717,64 @@ function KeysTab() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+const noopSubscribe = () => () => {};
+
+/** How to connect other agents to this app's cloud browser over MCP (no key shown). */
+function McpServerInfo() {
+  const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => '');
+  const url = `${origin}/api/mcp`;
+  const cli = `claude mcp add --transport http dllm-browser ${url} --header "Authorization: Bearer YOUR_KEY"`;
+  const json = JSON.stringify({ mcpServers: { 'dllm-browser': { url, headers: { Authorization: 'Bearer YOUR_KEY' } } } }, null, 2);
+  return (
+    <section aria-labelledby="mcp-server-title" data-testid="mcp-server-info" className="space-y-3">
+      <div>
+        <h3 id="mcp-server-title" className="flex items-center gap-2 text-sm font-semibold">
+          <PlugIcon className="size-4 text-primary" /> Cloud browser for your agents (MCP)
+        </h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Connect Claude Code, Cursor or any MCP client to run browser tasks here: log in with secrets, read pages, download files (returned as links). Ask the site owner for an API key.
+        </p>
+      </div>
+      <CopyRow label="Server URL" value={url} testId="mcp-url" />
+      <CopyRow label="Claude Code" value={cli} mono />
+      <CopyRow label="JSON config" value={json} mono multiline />
+    </section>
+  );
+}
+
+function CopyRow({ label, value, mono, multiline, testId }: { label: string; value: string; mono?: boolean; multiline?: boolean; testId?: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <div className="text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="flex items-start gap-1.5">
+        <pre
+          data-testid={testId}
+          className={cn(
+            'min-w-0 flex-1 overflow-x-auto rounded-md border border-border/70 bg-muted/40 px-2.5 py-1.5 text-[11.5px] leading-relaxed',
+            mono || multiline ? 'font-mono' : '',
+            multiline ? 'max-h-36 whitespace-pre' : 'whitespace-nowrap',
+          )}
+        >
+          {value}
+        </pre>
+        <Button variant="ghost" size="icon-sm" className="size-7 shrink-0" onClick={() => void copy()} aria-label={`Copy ${label}`}>
+          {copied ? <CheckIcon className="size-3.5 text-emerald-600" /> : <CopyIcon className="size-3.5" />}
+        </Button>
+      </div>
     </div>
   );
 }

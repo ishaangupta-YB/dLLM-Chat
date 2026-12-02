@@ -21,12 +21,14 @@ export interface SubAgentRun {
   id?: string;
   /** Per-step history rewrite (snapshot hygiene), see RunAgentOptions.prepareMessages. */
   prepareMessages?: RunAgentOptions['prepareMessages'];
+  /** Epoch ms: no new step after it (see RunAgentOptions.deadline). */
+  deadline?: number;
 }
 
 /** Events a subagent may surface to the user; text/frames/usage stay private. */
 const PASS: ReadonlySet<ChatStreamEvent['t']> = new Set(['tool_start', 'tool_end', 'sandbox', 'approval', 'log', 'warning', 'file']);
 
-export async function runSubAgent(run: SubAgentRun): Promise<{ summary: string; paused: boolean }> {
+export async function runSubAgent(run: SubAgentRun): Promise<{ summary: string; paused: boolean; outOfTime: boolean }> {
   const id = run.id ?? `${run.name}_${Date.now().toString(36)}`;
   const emit = (e: ChatStreamEvent) => {
     if (PASS.has(e.t)) run.ctx.emit(e);
@@ -34,6 +36,7 @@ export async function runSubAgent(run: SubAgentRun): Promise<{ summary: string; 
   run.ctx.emit({ t: 'agent', id, name: run.name, status: 'start', task: run.task.slice(0, 300) });
   let summary = '';
   let paused = false;
+  let outOfTime = false;
   try {
     const r = await runAgent({
       request: run.request,
@@ -48,12 +51,14 @@ export async function runSubAgent(run: SubAgentRun): Promise<{ summary: string; 
       approvals: run.ctx.approvals,
       emitFinish: false,
       prepareMessages: run.prepareMessages,
+      deadline: run.deadline,
     });
     paused = r.paused;
+    outOfTime = r.outOfTime;
     summary = r.text.trim() || (paused ? 'Paused for the user’s approval.' : 'Finished without a summary.');
     if (paused) run.ctx.pause();
   } finally {
     run.ctx.emit({ t: 'agent', id, name: run.name, status: 'end', summary: summary.slice(0, 600) });
   }
-  return { summary, paused };
+  return { summary, paused, outOfTime };
 }

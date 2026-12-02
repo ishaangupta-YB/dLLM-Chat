@@ -20,6 +20,8 @@ export interface SandboxAuth {
   byok: boolean;
   /** Keyed hash of the caller's IP (server key only), for the per-network cap. */
   client?: string;
+  /** Extra sandbox metadata (e.g. src=mcp, mk=<key id>); keys must not collide with the built-in ones. */
+  labels?: Record<string, string>;
 }
 
 export type AuthResult = { ok: true; auth: SandboxAuth } | { ok: false; response: Response };
