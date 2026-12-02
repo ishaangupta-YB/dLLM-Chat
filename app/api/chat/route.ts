@@ -2,11 +2,18 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { CHAT_MODEL_IDS, getModel } from '@/lib/models';
 import { encodeEvent, type ChatStreamEvent } from '@/lib/chat/protocol';
-import { runAgent } from '@/lib/agent/runtime';
+import { runAgent, type PreApprovedAction } from '@/lib/agent/runtime';
 import { ToolConfigSchema } from '@/lib/agent/schema';
 import { resolveTools } from '@/lib/agent/tools';
+import type { AgentTool, ApprovalContext } from '@/lib/agent/types';
 import { guard, jsonError, readJson } from '@/lib/server/guard';
 import { UpstreamError } from '@/lib/server/inception';
+import { STEPS } from '@/lib/sandbox/policy';
+import { SandboxIdSchema, TokenSchema } from '@/lib/sandbox/types';
+// Namespace import: the 1A implementation replaces the Phase 0 `declare` stubs.
+import * as sandboxServer from '@/lib/sandbox/server';
+import { signApproval } from '@/lib/agent/approval';
+import { buildComputerTools, resolveResume, type ComputerTools } from '@/lib/agents/orchestrator';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +38,26 @@ const BodySchema = z.object({
   reasoningEffort: z.enum(['instant', 'low', 'medium', 'high']),
   voice: z.boolean().optional(),
   tools: ToolConfigSchema,
+  /** v3: conversation id (binds approvals, tags sandboxes). Optional for older clients. */
+  conversationId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+  /** v3: resume after approval cards (CONTRACTS.md "Resume"). */
+  resume: z
+    .object({
+      approvals: z
+        .array(z.object({ token: z.string().min(1).max(12_000), approved: z.boolean() }))
+        .max(4),
+    })
+    .optional(),
+  /** v3: sandboxes this conversation already owns (ownership re-verified server-side). */
+  sandboxes: z
+    .object({
+      desktop: z.object({ id: SandboxIdSchema, token: TokenSchema }).optional(),
+      code: z.object({ id: SandboxIdSchema, token: TokenSchema }).optional(),
+    })
+    .optional(),
 });
+
+const SANDBOX_NEEDED = 'Browser use needs sandbox access (Settings → Sandbox).';
 
 const SYSTEM_PROMPT = `You are Mercury, a fast and helpful assistant inside dLLM Chat.
 Format answers in GitHub-flavored Markdown. Always put code in fenced code blocks with a language tag (for example \`\`\`python). When asked for a coding problem or program, give one complete, runnable code block per file rather than many fragments.`;
@@ -49,7 +75,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return jsonError(parsed.error.issues[0]?.message ?? 'Invalid request.', 400, 'bad_request');
   }
-  const { messages, mode, voice } = parsed.data;
+  const { messages, mode, voice, conversationId, resume, sandboxes } = parsed.data;
+  const wantsComputer = !!(parsed.data.tools?.browser || parsed.data.tools?.desktop);
   if (messages[messages.length - 1].role !== 'user') {
     return jsonError('The last message must come from the user.', 400, 'bad_request');
   }
@@ -96,17 +123,76 @@ export async function POST(req: NextRequest) {
         return { tools: [], close: async () => {}, warnings: ['Tools are unavailable right now.'] as string[], systemHint: undefined };
       });
       for (const w of resolved.warnings) emit({ t: 'warning', message: w });
-      const system = [voice ? VOICE_PROMPT : SYSTEM_PROMPT, resolved.tools.length ? resolved.systemHint : undefined]
+
+      // v3: computer tools (browse, computer, ask_user), approvals and resume.
+      let tools: AgentTool[] = resolved.tools;
+      let computer: ComputerTools | null = null;
+      let approvals: ApprovalContext | undefined;
+      let preApproved: PreApprovedAction[] | undefined;
+      if (wantsComputer) {
+        const auth = conversationId ? await authorizeOptionalSafe(req) : null;
+        if (!conversationId) {
+          emit({ t: 'warning', message: 'Browser use needs a conversation id. Reload the app and try again.' });
+        } else if (!auth) {
+          emit({ t: 'warning', message: SANDBOX_NEEDED });
+        } else {
+          try {
+            computer = await buildComputerTools({
+              auth,
+              conversationId: conversationId!,
+              sandboxes,
+              emit,
+              request,
+              keys: { anthropic: parsed.data.tools?.keys?.anthropic },
+              browser: !!parsed.data.tools?.browser,
+              desktop: !!parsed.data.tools?.desktop,
+            });
+            for (const w of computer.warnings) emit({ t: 'warning', message: w });
+            tools = [...resolved.tools, ...computer.tools.filter((t) => !resolved.tools.some((r) => r.name === t.name))];
+            const owner = auth.ownerHash;
+            const conv = conversationId!;
+            approvals = {
+              sign: (tool, args, r) => signApproval({ tool, args, title: r.title, owner, conv, sid: r.sandboxId }),
+            };
+            if (resume?.approvals.length) {
+              const r = await resolveResume({
+                approvals: resume.approvals,
+                ownerHash: owner,
+                conversationId: conv,
+                session: computer.session,
+                tools: [...tools, ...computer.resumeTools],
+              });
+              for (const w of r.warnings) emit({ t: 'warning', message: w });
+              preApproved = r.preApproved;
+            }
+          } catch (err) {
+            console.error('[api/chat] computer tools unavailable', err);
+            emit({ t: 'warning', message: 'Browser use is unavailable right now.' });
+            computer = null;
+          }
+        }
+      } else if (resume?.approvals.length) {
+        emit({ t: 'warning', message: 'The approval could not be applied because browser use is off.' });
+      }
+
+      const system = [
+        voice ? VOICE_PROMPT : SYSTEM_PROMPT,
+        resolved.tools.length ? resolved.systemHint : undefined,
+        computer
+          ? `${resolved.tools.length ? '' : 'You can call tools. Use them when they help; answer directly when they are not needed.\n'}${computer.hint}`
+          : undefined,
+      ]
         .filter(Boolean)
         .join('\n\n');
       try {
         await runAgent({
           request,
           messages: [{ role: 'system', content: system }, ...messages.filter((m) => m.content.trim() !== '')],
-          tools: resolved.tools,
+          tools,
           diffusing,
           emit,
           signal: req.signal,
+          ...(computer ? { maxSteps: STEPS.orchestrator, approvals, preApproved } : {}),
         });
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError' && !req.signal.aborted) {
@@ -135,4 +221,16 @@ export async function POST(req: NextRequest) {
       'X-Accel-Buffering': 'no',
     },
   });
+}
+
+/** authorizeOptional, tolerant of a build where the sandbox platform is not wired yet. */
+async function authorizeOptionalSafe(req: NextRequest) {
+  const fn = sandboxServer.authorizeOptional;
+  if (typeof fn !== 'function') return null;
+  try {
+    return await fn(req);
+  } catch (err) {
+    console.error('[api/chat] sandbox authorization failed', err);
+    return null;
+  }
 }
