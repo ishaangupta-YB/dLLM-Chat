@@ -1,7 +1,7 @@
 import 'server-only';
 import { realBackend, SandboxError, type SandboxBackend, type SandboxInfoLite } from './client';
 import { mockBackend, isMockEnabled } from './mock';
-import { APP_TAG, CREATE_BURST, CREATE_WINDOW_MS, MAX_PER_CLIENT, METADATA_VERSION, POLICY, type SandboxKind } from './policy';
+import { APP_TAG, CREATE_BURST, CREATE_WINDOW_MS, MAX_PER_CLIENT, METADATA_VERSION, POLICY, SANDBOX_KINDS, type SandboxKind } from './policy';
 
 // Quotas (plan.md section 5): per-owner create bucket, global running cap,
 // one active sandbox per owner per kind. Plus the reaper's pure decision.
@@ -93,11 +93,12 @@ export type ReapAction = 'pause' | 'kill' | null;
 export function reapDecision(info: SandboxInfoLite, now = Date.now()): ReapAction {
   if (info.metadata.app !== APP_TAG) return null;
   const kind = info.metadata.kind;
-  if ((kind !== 'code' && kind !== 'desktop') || info.metadata.v !== METADATA_VERSION) return 'kill';
-  if (kind === 'desktop') {
+  if (!kind || !(SANDBOX_KINDS as readonly string[]).includes(kind) || info.metadata.v !== METADATA_VERSION) return 'kill';
+  const policy = POLICY[kind as SandboxKind];
+  if (policy.onTimeout === 'kill') {
     if (info.state === 'paused') return 'kill';
-    return now - info.startedAt.getTime() > POLICY.desktop.hardCapMs ? 'kill' : null;
+    return now - info.startedAt.getTime() > policy.hardCapMs ? 'kill' : null;
   }
-  if (info.state === 'running' && now - info.startedAt.getTime() > POLICY.code.hardCapMs) return 'pause';
+  if (info.state === 'running' && now - info.startedAt.getTime() > policy.hardCapMs) return 'pause';
   return null;
 }

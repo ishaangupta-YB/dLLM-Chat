@@ -11,6 +11,7 @@ import {
   MessageResponse,
 } from "@/components/ai-elements/message";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { RunActivity } from "@/components/code-agent/run-activity";
 import { MessageSources, MessageToolCalls } from "@/components/agent-ui/message-tools";
 import { AgentRunBlock } from "@/components/computer/agent-run-block";
 import { ApprovalCard } from "@/components/computer/approval-card";
@@ -47,7 +48,6 @@ export const AssistantMessage = memo(function AssistantMessage({
   const diffusingLive = pending && message.mode === "diffusing";
   const toolCalls = message.toolCalls ?? [];
   const hasTools = toolCalls.length > 0;
-  const toolsRunning = toolCalls.some((t) => t.status === "running");
 
   // Fade the final markdown in when a diffusion canvas resolves.
   const [wasDiffusing, setWasDiffusing] = useState(diffusingLive);
@@ -68,12 +68,15 @@ export const AssistantMessage = memo(function AssistantMessage({
         {message.sandboxId && <LiveCard conversationId={conversationId} message={message} />}
         <MessageToolCalls message={message} />
         {message.agentRuns?.length ? <AgentRuns message={message} /> : null}
+        {pending && (hasTools || message.agentRuns?.length || message.sandboxId) ? (
+          <RunActivity conversationId={conversationId} messageId={message.id} />
+        ) : null}
         <MessageContent className="w-full overflow-visible text-[15px] leading-7">
           {pending && !message.content ? (
             // While tools run, their own status rows show progress.
-            toolsRunning ? null : (
+            hasTools ? null : (
               <Shimmer className="text-sm" duration={1.6}>
-                {hasTools ? "Writing the answer…" : message.mode === "diffusing" ? "Diffusing…" : "Thinking…"}
+                {message.mode === "diffusing" ? "Diffusing…" : "Thinking…"}
               </Shimmer>
             )
           ) : diffusingLive ? (

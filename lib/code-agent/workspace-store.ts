@@ -37,6 +37,19 @@ export interface SandboxView {
 
 const IDLE_SANDBOX: SandboxView = { status: 'idle' };
 
+/** Android engine: live state of the device sandbox. Not persisted. */
+export interface PhoneView {
+  status: 'idle' | 'starting' | 'ready' | 'gone' | 'error';
+  id?: string;
+  /** MJPEG live view (token in the URL; owner only). */
+  streamUrl?: string;
+  /** POST endpoint for taps and typing (owner only). */
+  inputUrl?: string;
+  message?: string;
+}
+
+const IDLE_PHONE: PhoneView = { status: 'idle' };
+
 const MAX_LOGS = 300;
 let logId = 0;
 
@@ -65,6 +78,8 @@ interface WorkspaceState {
   sandbox: SandboxView;
   setSandbox: (v: SandboxView) => void;
   patchSandbox: (v: Partial<SandboxView>) => void;
+  phone: PhoneView;
+  setPhone: (v: PhoneView) => void;
   reset: () => void;
 }
 
@@ -110,7 +125,9 @@ export const useWorkspaceStore = create<WorkspaceState>()((set) => ({
   sandbox: IDLE_SANDBOX,
   setSandbox: (sandbox) => set({ sandbox }),
   patchSandbox: (v) => set((s) => ({ sandbox: { ...s.sandbox, ...v } })),
-  reset: () => set({ page: undefined, logs: [], html: null, tab: 'preview', sandbox: IDLE_SANDBOX }),
+  phone: IDLE_PHONE,
+  setPhone: (phone) => set({ phone }),
+  reset: () => set({ page: undefined, logs: [], html: null, tab: 'preview', sandbox: IDLE_SANDBOX, phone: IDLE_PHONE }),
 }));
 
 /** Load persisted UI preferences (call once on mount, client only). */

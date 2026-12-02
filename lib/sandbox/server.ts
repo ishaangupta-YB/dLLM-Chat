@@ -11,6 +11,7 @@ import { APP_TAG, METADATA_VERSION, POLICY, type SandboxKind } from './policy';
 import { getBackend, listRunning, planCapacity, reapDecision, takeCreateToken } from './quota';
 import { SandboxIdSchema, type SandboxRef } from './types';
 
+import { bootDevice, deviceUrls } from './android/device';
 export { authorize, authorizeOptional, checkRequestAccess, type SandboxAuth, type AuthResult } from './access';
 export { SandboxError } from './client';
 export { signSandboxToken, verifySandboxToken } from './ownership';
@@ -22,12 +23,43 @@ const CODE_NETWORK = {
   exposeLocalhostPorts: false,
 };
 const DESKTOP_NETWORK = { allowPublicTraffic: true, exposeLocalhostPorts: false };
+/** Gradle builder: only the Maven/Gradle/Google hosts a build needs. */
+const ANDROID_BUILDER_NETWORK = {
+  allowPublicTraffic: true,
+  allowOut: [
+    'dl.google.com',
+    'maven.google.com',
+    'repo.maven.apache.org',
+    'repo1.maven.org',
+    'plugins.gradle.org',
+    'plugins-artifacts.gradle.org',
+    'services.gradle.org',
+    'downloads.gradle.org',
+    'jitpack.io',
+    'github.com',
+    'objects.githubusercontent.com',
+  ],
+  denyOut: ['0.0.0.0/0'],
+  exposeLocalhostPorts: false,
+};
+/** Android device: apps under test may use the network; the live view is token-protected. */
+const DEVICE_NETWORK = { allowPublicTraffic: true, exposeLocalhostPorts: false };
+const NETWORK: Record<Exclude<SandboxKind, 'desktop'>, typeof CODE_NETWORK | typeof DEVICE_NETWORK> = {
+  code: CODE_NETWORK,
+  android: ANDROID_BUILDER_NETWORK,
+  device: DEVICE_NETWORK,
+};
 const DESKTOP_RESOLUTION: [number, number] = [1280, 800];
 
 export const HARD_CAP_MESSAGE: Record<SandboxKind, string> = {
   code: 'Paused to save resources. Click to resume.',
   desktop: 'Session ended after 20 minutes.',
+  android: 'Paused to save resources. Send a message to resume.',
+  device: 'The Android device was shut down after 30 minutes. It restarts on the next run.',
 };
+
+/** Pause (builders) or kill (desktops, devices), per the kind's policy. */
+const pausesOnIdle = (kind: SandboxKind) => POLICY[kind].onTimeout === 'pause';
 
 const notFound = () => new SandboxError('Sandbox not found.', 404, 'not_found');
 
@@ -98,7 +130,7 @@ async function prepareCreate(
   takeCreateToken(auth.ownerHash);
   for (const old of plan.replace) {
     try {
-      if (kind === 'code') await backend.pause(auth.apiKey, old.sandboxId);
+      if (pausesOnIdle(kind)) await backend.pause(auth.apiKey, old.sandboxId);
       else await backend.kill(auth.apiKey, old.sandboxId);
     } catch (e) {
       console.warn('[sandbox] could not replace previous sandbox:', redact(e));
@@ -120,27 +152,31 @@ export async function createSandbox(
   const tag = requestTag(kind, opts.requestId);
   const reuse = await prepareCreate(backend, auth, kind, tag);
   const now = Date.now();
+  const policy = POLICY[kind];
   let sandbox: Sandbox;
   try {
     sandbox = reuse
-      ? await backend.connect(auth.apiKey, reuse.sandboxId, POLICY.code.idleMs)
+      ? await backend.connect(auth.apiKey, reuse.sandboxId, policy.idleMs)
       : await backend.createCode(auth.apiKey, {
-          template: templateFor('code'),
-          timeoutMs: POLICY.code.idleMs,
-          metadata: metadata(auth, 'code', opts.conversationId, tag),
-          idempotencyKey: idempotencyKey(auth.ownerHash, 'code', opts.requestId),
-          lifecycle: { onTimeout: 'pause', autoResume: false, pausedRetentionMs: POLICY.code.pausedRetentionMs ?? undefined },
-          network: CODE_NETWORK,
+          template: templateFor(kind),
+          timeoutMs: policy.idleMs,
+          metadata: metadata(auth, kind, opts.conversationId, tag),
+          idempotencyKey: idempotencyKey(auth.ownerHash, kind, opts.requestId),
+          lifecycle:
+            policy.onTimeout === 'pause'
+              ? { onTimeout: 'pause', autoResume: false, pausedRetentionMs: policy.pausedRetentionMs ?? undefined }
+              : { onTimeout: 'kill', autoResume: false },
+          network: NETWORK[kind],
         });
   } catch (e) {
     if (isTemplateMissing(e)) {
-      console.error('[sandbox] code template missing:', templateFor('code'));
-      throw new SandboxError('The code sandbox template is not available yet.', 503, 'disabled');
+      console.error(`[sandbox] ${kind} template missing:`, templateFor(kind));
+      throw new SandboxError(`The ${kind === 'code' ? 'code' : 'Android'} sandbox template is not available yet.`, 503, 'disabled');
     }
     throw upstream(e, auth.byok);
   }
-  const ref = makeRef('code', sandbox.sandboxId, auth.ownerHash, reuse, now);
-  ref.previewUrl = backend.previewUrl(sandbox, POLICY.code.publicPort);
+  const ref = makeRef(kind, sandbox.sandboxId, auth.ownerHash, reuse, now);
+  if (kind === 'code') ref.previewUrl = backend.previewUrl(sandbox, POLICY.code.publicPort);
   return { sandbox, ref };
 }
 
@@ -264,6 +300,24 @@ export async function connectRef(auth: SandboxAuth, sandboxId: string, token: st
     ref.streamUrl = await desktopStreamUrl(desktop, interactive);
     return ref;
   }
+  if (v.kind === 'device') {
+    const device = await connectOwned(auth, sandboxId, token, 'device');
+    await bootDevice(device).catch((e) => {
+      throw upstream(e, auth.byok);
+    });
+    const ref = makeRef('device', sandboxId, auth.ownerHash, null, now);
+    ref.startedAt = v.info.startedAt.getTime();
+    const urls = deviceUrls(device);
+    ref.streamUrl = urls.streamUrl;
+    ref.inputUrl = urls.inputUrl;
+    return ref;
+  }
+  if (v.kind === 'android') {
+    await connectOwned(auth, sandboxId, token, 'android');
+    const ref = makeRef('android', sandboxId, auth.ownerHash, null, now);
+    ref.startedAt = v.info.startedAt.getTime();
+    return ref;
+  }
   const sandbox = await connectOwned(auth, sandboxId, token, 'code');
   const ref = makeRef('code', sandboxId, auth.ownerHash, null, now);
   const info = await v.backend.getInfo(auth.apiKey, sandboxId).catch(() => null);
@@ -284,14 +338,14 @@ export async function heartbeatOwned(
   // startedAt resets on every resume (verified live), so this caps one run.
   if (now - info.startedAt.getTime() > POLICY[kind].hardCapMs) {
     try {
-      if (kind === 'code') await backend.pause(auth.apiKey, sandboxId);
+      if (pausesOnIdle(kind)) await backend.pause(auth.apiKey, sandboxId);
       else await backend.kill(auth.apiKey, sandboxId);
     } catch (e) {
       throw upstream(e, auth.byok);
     }
-    return kind === 'code'
-      ? { status: 'paused', message: HARD_CAP_MESSAGE.code }
-      : { status: 'killed', message: HARD_CAP_MESSAGE.desktop };
+    return pausesOnIdle(kind)
+      ? { status: 'paused', message: HARD_CAP_MESSAGE[kind] }
+      : { status: 'killed', message: HARD_CAP_MESSAGE[kind] };
   }
   try {
     await backend.setTimeout(auth.apiKey, sandboxId, POLICY[kind].idleMs);
@@ -307,7 +361,7 @@ export async function releaseOwned(auth: SandboxAuth, sandboxId: string, token: 
   const { kind, info, backend } = await verifyOwned(auth, sandboxId, token);
   if (!info) return;
   try {
-    if (kill || kind === 'desktop') await backend.kill(auth.apiKey, sandboxId);
+    if (kill || !pausesOnIdle(kind)) await backend.kill(auth.apiKey, sandboxId);
     else if (info.state === 'running') await backend.pause(auth.apiKey, sandboxId);
   } catch (e) {
     throw upstream(e, auth.byok);

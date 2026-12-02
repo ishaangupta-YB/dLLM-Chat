@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { CHAT_MODEL_IDS, getModel } from '@/lib/models';
+import { CHAT_MODEL_IDS, codeAgentRequest } from '@/lib/models';
 import { encodeEvent, type ChatStreamEvent } from '@/lib/chat/protocol';
 import { runAgent } from '@/lib/agent/runtime';
 import { ToolConfigSchema } from '@/lib/agent/schema';
@@ -12,6 +12,7 @@ import { CODE_LIMITS, validateContent, validatePath } from '@/lib/code-agent/fil
 import { CODE_SYSTEM_PROMPT, filesContext } from '@/lib/code-agent/prompt';
 import { createFileTools, type FileToolsState } from '@/lib/code-agent/tools';
 import { handleViteRequest } from '@/lib/sandbox/code/engine';
+import { handleAndroidRequest } from '@/lib/sandbox/android/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,6 +64,8 @@ export async function POST(req: NextRequest) {
   if (raw === null) return jsonError('Invalid or oversized JSON body.', 400, 'bad_request');
   // v3: React + Vite in the owner's E2B sandbox (STEPS.code, up to 200 files).
   if (typeof raw === 'object' && (raw as { engine?: unknown }).engine === 'vite') return handleViteRequest(req, raw);
+  // Native Android (Kotlin + Compose) in a builder sandbox, run on an Android 16 device sandbox.
+  if (typeof raw === 'object' && (raw as { engine?: unknown }).engine === 'android') return handleAndroidRequest(req, raw);
   const parsed = BodySchema.safeParse(raw);
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? 'Invalid request.', 400, 'bad_request');
   const { messages, model, reasoningEffort, files, tools: toolConfig } = parsed.data;
@@ -70,13 +73,10 @@ export async function POST(req: NextRequest) {
     return jsonError('The last message must come from the user.', 400, 'bad_request');
   }
 
-  const info = getModel(model);
-  const request: Record<string, unknown> = {
-    model,
-    reasoning_effort: reasoningEffort,
-    // Whole files are written through tool arguments, so allow a large budget.
-    max_completion_tokens: Math.min(info?.maxOutputTokens ?? 32_768, 32_768),
-  };
+  // Code mode always uses the best model at high reasoning (client values are accepted but ignored).
+  void model;
+  void reasoningEffort;
+  const request = codeAgentRequest();
 
   // Only web search and utilities (fetch page, time, calculator) make sense here.
   const extraConfig = toolConfig

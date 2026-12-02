@@ -132,7 +132,7 @@ describe('create', () => {
       cpuCount: 2,
       memoryMB: 2048,
     });
-    const running = [mk('a', 'code', 'net1'), mk('b', 'desktop', 'net1'), mk('c', 'code', 'net2')];
+    const running = [mk('a', 'code', 'net1'), mk('b', 'desktop', 'net1'), mk('d', 'device', 'net1'), mk('c', 'code', 'net2')];
     const base = { kind: 'code' as const, requestTag: 'q', maxRunning: 6 };
     expect(() => quota.planCapacity(running, { ...base, owner: 'z', enforceCap: true, client: 'net1' })).toThrow(/your network/);
     // Replacing your own sandbox does not count against your network.

@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { subkey } from '@/lib/server/secrets';
-import type { SandboxKind } from './policy';
+import { SANDBOX_KINDS, type SandboxKind } from './policy';
 
 // Ownership without accounts (plan.md 6.1). The browser holds a random owner
 // id; E2B only ever sees ownerHash. A sandbox token binds (id, ownerHash,
@@ -36,9 +36,19 @@ export function verifySandboxToken(token: string, sandboxId: string, owner: stri
 
 /** Which kind a valid token was issued for, or null. */
 export function tokenKind(token: string, sandboxId: string, owner: string): SandboxKind | null {
-  if (verifySandboxToken(token, sandboxId, owner, 'code')) return 'code';
-  if (verifySandboxToken(token, sandboxId, owner, 'desktop')) return 'desktop';
+  for (const k of SANDBOX_KINDS) if (verifySandboxToken(token, sandboxId, owner, k)) return k;
   return null;
+}
+
+/**
+ * Per-device secrets for the Android live view (view) and input (control)
+ * server. 32 base64url chars (192 bits), derived from the root secret so any
+ * serverless instance can rebuild the URLs without storing them.
+ */
+export function deviceTokens(sandboxId: string): { view: string; control: string } {
+  const mk = (label: string) =>
+    createHmac('sha256', subkey('sandbox-token')).update(`device\u0000${label}\u0000${sandboxId}`).digest('base64url').slice(0, 32);
+  return { view: mk('view'), control: mk('control') };
 }
 
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';

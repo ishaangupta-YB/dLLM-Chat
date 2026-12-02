@@ -23,7 +23,7 @@ const server = {
 };
 vi.mock('@/lib/sandbox/server', () => server);
 vi.mock('@/lib/agent/net/safe-fetch', () => ({ safeFetch: vi.fn() }));
-vi.mock('@/lib/agent/tools', () => ({ resolveTools: vi.fn() }));
+vi.mock('@/lib/agent/tools', () => ({ resolveTools: vi.fn(async () => ({ tools: [], close: async () => {}, warnings: [], systemHint: undefined })) }));
 const runAgent = vi.fn<(opts: Record<string, unknown>) => Promise<unknown>>(async () => ({ text: '', paused: false, usage: {}, sources: [] }));
 vi.mock('@/lib/agent/runtime', () => ({ runAgent }));
 

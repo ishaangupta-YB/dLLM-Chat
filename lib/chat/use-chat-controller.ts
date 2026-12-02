@@ -4,6 +4,7 @@
 // streamed text (rAF-throttled) or paced diffusion frames into the assistant
 // message, and persists the final result. UI components only call these
 // functions; they never talk to the network directly.
+import { useActivityStore } from '@/lib/code-agent/activity';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { createNdjsonDecoder, type ChatStreamEvent } from './protocol';
@@ -130,6 +131,8 @@ async function readError(res: Response): Promise<string> {
 
 /** Clears the streaming marker for this message and flushes persistence. */
 function finalize(conversationId: string, messageId: string) {
+  const a = useActivityStore.getState();
+  if (a.byConversation[conversationId]?.messageId === messageId) a.end(conversationId);
   const s = useChatStore.getState();
   if (s.streaming?.conversationId === conversationId && s.streaming.messageId === messageId) {
     s.setStreaming(null);
@@ -146,6 +149,8 @@ function handleSandboxEvent(
   e: Extract<ChatStreamEvent, { t: 'sandbox' }>,
 ) {
   if (!SANDBOX_ID_RE.test(e.id)) return;
+  // Chat holds only browser/computer desktops (and code refs); Android kinds belong to Code mode.
+  if (e.kind !== 'code' && e.kind !== 'desktop') return;
   const sb = useSandboxStore.getState();
   const prev = sb.byConversation[conversationId]?.[e.kind];
   const running = e.status === 'starting' || e.status === 'ready';
@@ -203,6 +208,7 @@ export function useChatController() {
       voice: opts.voice || undefined,
     });
     store.setStreaming({ conversationId, messageId: assistantId });
+    useActivityStore.getState().start(conversationId, assistantId);
 
     const controller = new AbortController();
     abortRef.current?.abort();
@@ -274,6 +280,7 @@ export function useChatController() {
       if (!res.ok || !res.body) throw new Error(await readError(res));
 
       const decoder = createNdjsonDecoder((e) => {
+        useActivityStore.getState().event(conversationId, e);
         switch (e.t) {
           case 'text':
             if (needsSeparator && content.trim()) content += '\n\n';

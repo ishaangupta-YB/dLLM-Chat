@@ -205,7 +205,7 @@ function create(o: CreateOptions): FakeSandbox {
       startedAt: new Date(now),
       endAt: new Date(now + o.timeoutMs),
       cpuCount: 2,
-      memoryMB: o.metadata.kind === 'desktop' ? 4096 : 2048,
+      memoryMB: o.metadata.kind === 'desktop' || o.metadata.kind === 'device' ? 4096 : o.metadata.kind === 'android' ? 6144 : 2048,
     },
   });
   return new FakeSandbox(id);

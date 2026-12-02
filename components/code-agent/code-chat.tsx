@@ -15,6 +15,7 @@ import {
   RefreshCwIcon,
   SparklesIcon,
   WrenchIcon,
+  SmartphoneIcon,
 } from "lucide-react";
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from "@/components/ai-elements/checkpoint";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
@@ -31,6 +32,7 @@ import {
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
+import { RunActivity } from "./run-activity";
 import { Suggestion } from "@/components/ai-elements/suggestion";
 import { Task, TaskContent, TaskItem, TaskItemFile, TaskTrigger } from "@/components/ai-elements/task";
 import {
@@ -51,7 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { ENGINE_LABEL, setProjectEngine, startProjectWithEngine, useCodeAgent, type CodeEngine } from "@/lib/code-agent/use-code-agent";
+import { ENGINE_LABEL, projectEngine, setProjectEngine, startProjectWithEngine, useCodeAgent, type CodeEngine } from "@/lib/code-agent/use-code-agent";
 import { useProjectVersions, type ProjectVersion } from "@/lib/code-agent/versions";
 import { useChatStore } from "@/lib/store/chat-store";
 import type { ChatMessage, ToolCallRecord } from "@/lib/types";
@@ -74,6 +76,13 @@ const VITE_SUGGESTIONS = [
   "Habit tracker with charts",
   "Markdown notes app",
   "Weather dashboard with sample data",
+];
+
+const ANDROID_SUGGESTIONS = [
+  "Tip calculator with a split slider",
+  "To-do list with categories and swipe to delete",
+  "Pomodoro timer with a circular progress ring",
+  "Expense tracker with a monthly summary",
 ];
 
 const EMPTY: string[] = [];
@@ -106,8 +115,9 @@ export function CodeChat({ conversationId }: { conversationId: string }) {
 }
 
 function CodeEmptyState({ onPick }: { onPick: (prompt: string) => void }) {
-  const vite = useChatStore((s) => (s.activeId ? s.conversations[s.activeId]?.project?.engine === "vite" : false));
-  const suggestions = vite ? VITE_SUGGESTIONS : SUGGESTIONS;
+  const engine = useChatStore((s) => projectEngine(s.activeId ? s.conversations[s.activeId]?.project : undefined));
+  const vite = engine === "vite";
+  const suggestions = engine === "android" ? ANDROID_SUGGESTIONS : vite ? VITE_SUGGESTIONS : SUGGESTIONS;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-5 py-8 text-center">
       <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
@@ -116,9 +126,11 @@ function CodeEmptyState({ onPick }: { onPick: (prompt: string) => void }) {
       <div className="space-y-1.5">
         <h2 className="font-semibold text-xl tracking-tight">What do you want to build?</h2>
         <p className="mx-auto max-w-sm text-muted-foreground text-sm">
-          {vite
-            ? "Describe an app. Mercury writes a React + TypeScript + Tailwind app, installs packages and runs it live in a cloud sandbox."
-            : "Describe an app or a page. Mercury writes the HTML, CSS and JavaScript and runs it live in a secure preview."}
+          {engine === "android"
+            ? "Describe an Android app. Mercury writes Kotlin + Jetpack Compose, builds the APK, and runs it on a live Android 16 device you can watch and use."
+            : vite
+              ? "Describe an app. Mercury writes a React + TypeScript + Tailwind app, installs packages and runs it live in a cloud sandbox."
+              : "Describe an app or a page. Mercury writes the HTML, CSS and JavaScript and runs it live in a secure preview."}
         </p>
       </div>
       <div className="flex max-w-md flex-wrap justify-center gap-2" data-testid="code-suggestions">
@@ -160,7 +172,6 @@ function AssistantTurn({ conversationId, message, isLast }: { conversationId: st
   const streaming = useChatStore((s) => s.streaming !== null);
   const pending = !!message.pending;
   const tools = message.toolCalls ?? [];
-  const hasText = message.content.trim().length > 0;
   // The agent writes one sentence before its tool calls and a summary after:
   // show the tool steps between them.
   const split = tools.length ? message.content.indexOf("\n\n") : -1;
@@ -170,7 +181,6 @@ function AssistantTurn({ conversationId, message, isLast }: { conversationId: st
   return (
     <Message from="assistant" className="max-w-full" data-testid="code-assistant-message">
       <MessageContent className="w-full gap-3">
-        {pending && !hasText && !tools.length && <Shimmer className="text-sm">Thinking…</Shimmer>}
         {intro && (
           <MessageResponse className="text-[13.5px] leading-relaxed" isAnimating={pending && !rest}>
             {intro}
@@ -182,6 +192,7 @@ function AssistantTurn({ conversationId, message, isLast }: { conversationId: st
             {rest}
           </MessageResponse>
         )}
+        {pending && <RunActivity conversationId={conversationId} messageId={message.id} />}
         {message.approvals?.map((a) => (
           <ApprovalCard
             key={a.id}
@@ -399,7 +410,7 @@ function ComposerForm() {
 
 function RuntimeMenu() {
   const conversationId = useChatStore((s) => s.activeId);
-  const engine: CodeEngine = useChatStore((s) => (s.activeId && s.conversations[s.activeId]?.project?.engine === "vite" ? "vite" : "html"));
+  const engine: CodeEngine = useChatStore((s) => projectEngine(s.activeId ? s.conversations[s.activeId]?.project : undefined));
   const nonEmpty = useChatStore((s) => {
     const c = s.activeId ? s.conversations[s.activeId] : undefined;
     return !!c && (c.messages.length > 0 || Object.keys(c.project?.files ?? {}).length > 0);
@@ -416,8 +427,9 @@ function RuntimeMenu() {
   const items: { id: CodeEngine; icon: typeof GlobeIcon; desc: string }[] = [
     { id: "html", icon: GlobeIcon, desc: "HTML, CSS and JavaScript with CDN libraries. Runs in your browser." },
     { id: "vite", icon: BoxIcon, desc: "React, TypeScript, Tailwind and npm packages in a cloud sandbox." },
+    { id: "android", icon: SmartphoneIcon, desc: "Native Kotlin + Jetpack Compose app, built and run on a live Android 16 device." },
   ];
-  const Current = engine === "vite" ? BoxIcon : GlobeIcon;
+  const Current = engine === "vite" ? BoxIcon : engine === "android" ? SmartphoneIcon : GlobeIcon;
 
   return (
     <>

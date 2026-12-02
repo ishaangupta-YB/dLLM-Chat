@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { jsonError } from '@/lib/server/guard';
 import { recordExecution, todaySpendUsd, verifyE2bSignature, webhookSecret } from '@/lib/sandbox/ledger';
-import { APP_TAG } from '@/lib/sandbox/policy';
+import { APP_TAG, SANDBOX_KINDS } from '@/lib/sandbox/policy';
 import { ok } from '../_shared';
 
 export const runtime = 'nodejs';
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     if (usd === null) return ok({ ok: true, duplicate: true });
     const md = ev.event_data?.sandbox_metadata ?? {};
     const mine = md.app === APP_TAG;
-    const kind = mine && (md.kind === 'code' || md.kind === 'desktop') ? md.kind : '-';
+    const kind = mine && (SANDBOX_KINDS as readonly string[]).includes(md.kind ?? '') ? md.kind : '-';
     const reason = ev.event_data?.kill_reason ?? ev.event_data?.pause_mode ?? '';
     const why = SAFE_TOKEN.test(reason) ? reason : '-';
     // Never log owner hashes or sandbox ids (an id opens its public preview).

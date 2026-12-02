@@ -47,6 +47,11 @@ export interface RunAgentOptions {
   prepareMessages?: (messages: AgentMessage[], step: number) => AgentMessage[];
   /** v3: emit finish/usage at the end (default true; subagents pass false). */
   emitFinish?: boolean;
+  /**
+   * Epoch ms. No new model step starts after it; the run finishes with reason
+   * "continue" so the client can send a follow-up request (serverless limits).
+   */
+  deadline?: number;
 }
 
 export interface PreApprovedAction {
@@ -138,6 +143,11 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
 
   for (let step = 1; step <= maxSteps && !paused; step++) {
     if (signal.aborted) break;
+    // Serverless time budget: stop between steps and let the client continue.
+    if (opts.deadline && step > 1 && Date.now() > opts.deadline) {
+      finishReason = 'continue';
+      break;
+    }
     if (tools.length) emit({ t: 'step', step });
     const lastStep = step === maxSteps;
 

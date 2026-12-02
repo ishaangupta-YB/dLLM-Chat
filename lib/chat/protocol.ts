@@ -44,6 +44,8 @@ export type ChatStreamEvent =
       token?: string;
       previewUrl?: string;
       streamUrl?: string;
+      /** Android device: owner-only input endpoint for take over. */
+      inputUrl?: string;
       expiresAt?: number;
       message?: string;
     }
@@ -66,7 +68,9 @@ export type ChatStreamEvent =
   /** v3: subagent boundaries (browser, computer, code) for the UI. */
   | { t: 'agent'; id: string; name: SubAgentName; status: 'start' | 'end'; summary?: string; task?: string }
   /** v3: command / dev-server output in Code mode (4 KB per event, 200 per run). */
-  | { t: 'log'; stream: 'stdout' | 'stderr'; v: string };
+  | { t: 'log'; stream: 'stdout' | 'stderr'; v: string }
+  /** A downloadable build output (Android APK). url is signed and expires at expiresAt. */
+  | { t: 'artifact'; kind: 'apk'; url: string; name: string; bytes?: number; expiresAt: number };
 
 export const LOG_EVENT_MAX_CHARS = 4096;
 export const LOG_EVENTS_MAX = 200;

@@ -31,24 +31,39 @@ import type {
   ToolCallRecord,
   ToolRequestConfig,
 } from '@/lib/types';
+import { useActivityStore } from './activity';
 import { useVersionsStore } from './versions';
 import { useWorkspaceStore } from './workspace-store';
 
 const MAX_CONTEXT_MESSAGES = 24;
 const MAX_CONTEXT_CHARS = 120_000;
 
-export type CodeEngine = 'html' | 'vite';
+export type CodeEngine = 'html' | 'vite' | 'android';
 
 export const ENGINE_LABEL: Record<CodeEngine, string> = {
   html: 'In-browser (HTML)',
   vite: 'Sandbox (React + Vite)',
+  android: 'Android (Kotlin + Compose)',
 };
+
+/** Engines that run in E2B sandboxes (send sandbox headers, have Logs). */
+export const isSandboxEngine = (e: CodeEngine | undefined): e is 'vite' | 'android' => e === 'vite' || e === 'android';
+
+export function projectEngine(project: CodeProject | undefined): CodeEngine {
+  return project?.engine === 'vite' || project?.engine === 'android' ? project.engine : 'html';
+}
+
+/** Follow-up turns sent automatically when the server stops at its time budget. */
+export const MAX_AUTO_CONTINUES = 4;
+export const CONTINUE_PROMPT = 'Continue where you left off.';
 
 export interface CodeTurnResult {
   content: string;
   filesChanged: string[];
   error?: string;
   aborted?: boolean;
+  /** The server stopped at its time budget; send a follow-up to continue. */
+  continued?: boolean;
 }
 
 type LogLine = { stream: 'stdout' | 'stderr'; v: string };
@@ -127,7 +142,7 @@ export function useCodeAgent() {
     const context = buildCodeContext(conv.messages);
     if (!context.length) return { content: '', filesChanged: [], error: 'Nothing to send.' };
     const files = { ...(conv.project?.files ?? {}) };
-    const engine: CodeEngine = conv.project?.engine === 'vite' ? 'vite' : 'html';
+    const engine: CodeEngine = projectEngine(conv.project);
 
     const assistantId = store.appendMessage(conversationId, {
       role: 'assistant',
@@ -137,6 +152,10 @@ export function useCodeAgent() {
       mode: 'streaming',
     });
     store.setStreaming({ conversationId, messageId: assistantId });
+    const activity = useActivityStore.getState();
+    activity.start(conversationId, assistantId);
+    if (engine === 'vite') activity.set(conversationId, 'Connecting to your sandbox', 'sandbox');
+    if (engine === 'android') activity.set(conversationId, 'Starting the Android build machine', 'sandbox');
 
     const controller = new AbortController();
     abortRef.current?.abort();
@@ -182,13 +201,20 @@ export function useCodeAgent() {
       } satisfies CodeRequestBody;
       const res = await fetch('/api/code', {
         method: 'POST',
-        headers: engine === 'vite' ? { 'Content-Type': 'application/json', ...sandboxHeaders() } : { 'Content-Type': 'application/json' },
-        body: JSON.stringify(engine === 'vite' ? viteBody(conversationId, conv.project, base, opts.resume) : base),
+        headers: isSandboxEngine(engine) ? { 'Content-Type': 'application/json', ...sandboxHeaders() } : { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          engine === 'vite'
+            ? viteBody(conversationId, conv.project, base, opts.resume)
+            : engine === 'android'
+              ? androidBody(conversationId, conv.project, base)
+              : base,
+        ),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(await readError(res));
 
       const decoder = createNdjsonDecoder((e) => {
+        activity.event(conversationId, e);
         switch (e.t) {
           case 'text':
             if (needsSeparator && content.trim()) content += '\n\n';
@@ -242,6 +268,9 @@ export function useCodeAgent() {
             break;
           case 'sandbox':
             applySandboxEvent(conversationId, e);
+            break;
+          case 'artifact':
+            setProjectApk(conversationId, { url: e.url, name: e.name, bytes: e.bytes, expiresAt: e.expiresAt });
             break;
           case 'log':
             logs = [...logs, { stream: e.stream, v: e.v }].slice(-LOG_EVENTS_MAX);
@@ -323,8 +352,23 @@ export function useCodeAgent() {
     finish(conversationId, assistantId, filesChanged);
     if (streamError) toast.error(streamError);
     else void maybeGenerateTitle(conversationId);
-    return { content, filesChanged, error: streamError };
+    return { content, filesChanged, error: streamError, continued: finishReason === 'continue' && !streamError };
   }, []);
+
+  /** Run a turn, then keep going while the server reports its time budget was used. */
+  const runWithContinue = useCallback(
+    async (conversationId: string, opts: { resume?: ResumeRequest } = {}): Promise<CodeTurnResult> => {
+      let result = await runTurn(conversationId, opts);
+      for (let i = 0; i < MAX_AUTO_CONTINUES && result.continued; i++) {
+        if (useChatStore.getState().activeId !== conversationId && !useChatStore.getState().conversations[conversationId]) break;
+        useChatStore.getState().appendMessage(conversationId, { role: 'user', content: CONTINUE_PROMPT });
+        flushPersist();
+        result = await runTurn(conversationId);
+      }
+      return result;
+    },
+    [runTurn],
+  );
 
   const send = useCallback(
     async (text: string): Promise<CodeTurnResult> => {
@@ -334,9 +378,9 @@ export function useCodeAgent() {
       const conversationId = ensureCodeConversation();
       useChatStore.getState().appendMessage(conversationId, { role: 'user', content: trimmed });
       flushPersist();
-      return runTurn(conversationId);
+      return runWithContinue(conversationId);
     },
-    [runTurn],
+    [runWithContinue],
   );
 
   /** Re-run the reply for an assistant message, restoring the files from before it. */
@@ -350,9 +394,9 @@ export function useCodeAgent() {
       if (!conv || idx === -1) return;
       rollbackFrom(conversationId, idx);
       store.truncateFrom(conversationId, messageId);
-      return runTurn(conversationId);
+      return runWithContinue(conversationId);
     },
-    [runTurn],
+    [runWithContinue],
   );
 
   /** Approve or decline an approval card; resumes the run with the signed token. */
@@ -369,9 +413,9 @@ export function useCodeAgent() {
       });
       store.appendMessage(conversationId, { role: 'user', content: `${approved ? 'Approved' : 'Declined'}: ${card.title}` });
       flushPersist();
-      return runTurn(conversationId, { resume: { approvals: [{ token: card.approvalToken, approved }] } });
+      return runWithContinue(conversationId, { resume: { approvals: [{ token: card.approvalToken, approved }] } });
     },
-    [runTurn],
+    [runWithContinue],
   );
 
   const stop = useCallback(() => {
@@ -384,6 +428,8 @@ export function useCodeAgent() {
 
 /** After a turn: snapshot a version when files changed, clear the streaming marker. */
 function finish(conversationId: string, messageId: string, filesChanged: string[]) {
+  const a = useActivityStore.getState();
+  if (a.byConversation[conversationId]?.messageId === messageId) a.end(conversationId);
   const s = useChatStore.getState();
   if (filesChanged.length) {
     const files = s.conversations[conversationId]?.project?.files ?? {};
@@ -429,6 +475,42 @@ function viteBody(conversationId: string, project: CodeProject | undefined, base
   };
 }
 
+function androidBody(conversationId: string, project: CodeProject | undefined, base: CodeRequestBody) {
+  const sandboxes = {
+    ...(project?.sandbox ? { android: project.sandbox } : {}),
+    ...(project?.device ? { device: project.device } : {}),
+  };
+  return {
+    messages: base.messages,
+    model: base.model,
+    reasoningEffort: base.reasoningEffort,
+    files: base.files,
+    tools: base.tools,
+    engine: 'android' as const,
+    conversationId,
+    requestId: nanoid(21),
+    ...(Object.keys(sandboxes).length ? { sandboxes } : {}),
+  };
+}
+
+/** Store (or forget) the Android device ref. */
+export function setProjectDevice(conversationId: string, device: { id: string; token: string } | undefined) {
+  const s = useChatStore.getState();
+  const project = s.conversations[conversationId]?.project;
+  if (!project) return;
+  if (project.device?.id === device?.id && project.device?.token === device?.token) return;
+  const rest: CodeProject = { ...project };
+  delete rest.device;
+  s.setProject(conversationId, device ? { ...rest, device } : rest);
+}
+
+export function setProjectApk(conversationId: string, apk: NonNullable<CodeProject['apk']>) {
+  const s = useChatStore.getState();
+  const project = s.conversations[conversationId]?.project;
+  if (!project || !/^https:\/\/[a-z0-9.-]+\.e2b\.app\/files\?/.test(apk.url)) return;
+  s.setProject(conversationId, { ...project, apk });
+}
+
 /** Store (or forget) the project's sandbox ref, keeping files and engine. */
 export function setProjectSandbox(conversationId: string, sandbox: { id: string; token: string } | undefined) {
   const s = useChatStore.getState();
@@ -443,7 +525,8 @@ export function setProjectSandbox(conversationId: string, sandbox: { id: string;
 
 /** Apply a `sandbox` event: persist id + token, update the live preview state. */
 export function applySandboxEvent(conversationId: string, e: Extract<ChatStreamEvent, { t: 'sandbox' }>) {
-  if (e.kind !== 'code') return;
+  if (e.kind === 'device') return applyDeviceEvent(conversationId, e);
+  if (e.kind !== 'code' && e.kind !== 'android') return;
   const chat = useChatStore.getState();
   const project = chat.conversations[conversationId]?.project;
   const isActive = chat.activeId === conversationId;
@@ -467,6 +550,30 @@ export function applySandboxEvent(conversationId: string, e: Extract<ChatStreamE
   }
 }
 
+function applyDeviceEvent(conversationId: string, e: Extract<ChatStreamEvent, { t: 'sandbox' }>) {
+  const chat = useChatStore.getState();
+  const project = chat.conversations[conversationId]?.project;
+  const isActive = chat.activeId === conversationId;
+  const ws = useWorkspaceStore.getState();
+  if (e.status === 'killed' || e.status === 'error' || e.status === 'paused') {
+    if (project?.device?.id === e.id) setProjectDevice(conversationId, undefined);
+    if (isActive && (!ws.phone.id || ws.phone.id === e.id)) ws.setPhone({ status: e.status === 'error' ? 'error' : 'gone', id: e.id, message: e.message });
+    return;
+  }
+  const token = e.token ?? (project?.device?.id === e.id ? project.device.token : undefined);
+  if (token) setProjectDevice(conversationId, { id: e.id, token });
+  if (isActive) {
+    const same = ws.phone.id === e.id;
+    ws.setPhone({
+      status: e.status === 'starting' ? 'starting' : 'ready',
+      id: e.id,
+      streamUrl: e.streamUrl ?? (same ? ws.phone.streamUrl : undefined),
+      inputUrl: e.inputUrl ?? (same ? ws.phone.inputUrl : undefined),
+      message: e.message,
+    });
+  }
+}
+
 /**
  * Restore: connect or create the project's sandbox and write the browser's
  * files into it, without a model call (POST /api/code with syncOnly).
@@ -474,7 +581,8 @@ export function applySandboxEvent(conversationId: string, e: Extract<ChatStreamE
 export async function syncSandbox(conversationId: string, signal?: AbortSignal): Promise<{ error?: string }> {
   const s = useChatStore.getState();
   const conv = s.conversations[conversationId];
-  if (!conv || conv.project?.engine !== 'vite') return { error: 'Not a sandbox project.' };
+  const engine = projectEngine(conv?.project);
+  if (!conv || !isSandboxEngine(engine)) return { error: 'Not a sandbox project.' };
   const active = () => useChatStore.getState().activeId === conversationId;
   if (active()) useWorkspaceStore.getState().patchSandbox({ status: 'starting', message: undefined });
   let error: string | undefined;
@@ -483,7 +591,7 @@ export async function syncSandbox(conversationId: string, signal?: AbortSignal):
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...sandboxHeaders() },
       body: JSON.stringify({
-        ...viteBody(conversationId, conv.project, {
+        ...(engine === 'android' ? androidBody : viteBody)(conversationId, conv.project, {
           messages: [],
           model: s.settings.model,
           reasoningEffort: s.settings.reasoningEffort,
@@ -524,8 +632,11 @@ export function setProjectEngine(conversationId: string, engine: CodeEngine) {
   const project: CodeProject = s.conversations[conversationId]?.project ?? { files: {}, version: 0 };
   if ((project.engine ?? 'html') === engine) return;
   if (project.sandbox) beaconRelease(project.sandbox.id, project.sandbox.token);
+  if (project.device) beaconRelease(project.device.id, project.device.token, true);
   const rest: CodeProject = { ...project };
   delete rest.sandbox;
+  delete rest.device;
+  delete rest.apk;
   s.setProject(conversationId, { ...rest, engine });
   useWorkspaceStore.getState().reset();
 }

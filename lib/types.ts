@@ -56,10 +56,14 @@ export interface CodeProject {
   activeFile?: string;
   /** Monotonic counter bumped whenever the agent or the user changes files. */
   version: number;
-  /** v3: 'html' (in-browser preview, default) or 'vite' (E2B sandbox, React + Vite). */
-  engine?: 'html' | 'vite';
-  /** v3: the project's code sandbox (persisted so it can be resumed after reload). */
+  /** 'html' (in-browser preview, default), 'vite' (E2B sandbox, React + Vite) or 'android' (Kotlin + Compose). */
+  engine?: 'html' | 'vite' | 'android';
+  /** The project's build sandbox: Vite dev box or Android Gradle builder (persisted to resume after reload). */
   sandbox?: { id: string; token: string };
+  /** Android: the device sandbox (killed when idle; the live view URL is never persisted). */
+  device?: { id: string; token: string };
+  /** Android: last debug APK (signed download URL, expires). */
+  apk?: { url: string; name: string; bytes?: number; expiresAt: number };
 }
 
 export interface MessageUsage {

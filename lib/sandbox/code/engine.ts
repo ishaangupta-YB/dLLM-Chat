@@ -10,7 +10,7 @@ import type { NextRequest } from 'next/server';
 import type { Sandbox } from 'e2b';
 import { nanoid } from 'nanoid';
 import { encodeEvent, type ChatStreamEvent } from '@/lib/chat/protocol';
-import { getModel } from '@/lib/models';
+import { codeAgentRequest } from '@/lib/models';
 import { runAgent, type PreApprovedAction } from '@/lib/agent/runtime';
 import { signApproval, verifyApproval } from '@/lib/agent/approval';
 import { resolveTools } from '@/lib/agent/tools';
@@ -195,31 +195,23 @@ async function runVite(req: NextRequest, body: ViteBody, auth: SandboxAuth, emit
     preApproved.push({ tool, args, approved: a.approved, title: v.payload.title });
   }
 
-  // Optional web tools, as in the HTML engine.
+  // Docs (DeepWiki, Context7) and fetch_url always; web search when the user enabled it.
   const toolConfig = body.tools;
-  const extraConfig = toolConfig ? { webSearch: toolConfig.webSearch, utilities: toolConfig.utilities, keys: toolConfig.keys } : undefined;
-  const resolved =
-    extraConfig && (extraConfig.webSearch || extraConfig.utilities)
-      ? await resolveTools(extraConfig, req.signal).catch((err) => {
-          console.error('[api/code] tool resolution failed', err);
-          return { tools: [] as AgentTool[], close: async () => {}, warnings: ['Web tools are unavailable right now.'], systemHint: undefined };
-        })
-      : { tools: [] as AgentTool[], close: async () => {}, warnings: [] as string[], systemHint: undefined };
+  const extraConfig = { webSearch: !!toolConfig?.webSearch, utilities: true, mcp: ['deepwiki', 'context7'], keys: toolConfig?.keys };
+  const resolved = await resolveTools(extraConfig, req.signal).catch((err) => {
+    console.error('[api/code] tool resolution failed', err);
+    return { tools: [] as AgentTool[], close: async () => {}, warnings: [] as string[], systemHint: undefined };
+  });
   for (const w of resolved.warnings) emit({ t: 'warning', message: w });
-  const extra = resolved.tools.filter((t) => !byName.has(t.name));
+  const extra = resolved.tools.filter((t) => !byName.has(t.name) && t.name !== 'get_current_time' && t.name !== 'calculate');
 
-  const info = getModel(body.model);
   const system = [VITE_SYSTEM_PROMPT, extra.length && resolved.systemHint ? resolved.systemHint : undefined, viteFilesContext(body.files)]
     .filter(Boolean)
     .join('\n\n');
 
   try {
     await runAgent({
-      request: {
-        model: body.model,
-        reasoning_effort: body.reasoningEffort,
-        max_completion_tokens: Math.min(info?.maxOutputTokens ?? 32_768, 32_768),
-      },
+      request: codeAgentRequest(),
       messages: [{ role: 'system', content: system }, ...body.messages.filter((m) => m.content.trim() !== '')],
       tools: [...codeTools, ...extra],
       maxSteps: CODE_AGENT_MAX_STEPS,

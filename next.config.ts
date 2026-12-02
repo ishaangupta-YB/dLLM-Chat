@@ -10,11 +10,13 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // https://*.e2b.app: the Android device live view (MJPEG) from the owner's sandbox.
+  "img-src 'self' data: blob: https://*.e2b.app",
   "font-src 'self' data:",
   // blob: lets PromptInput read attached files; ElevenLabs is called directly
   // from the browser with the user's own key.
-  `connect-src 'self' blob: https://api.elevenlabs.io${isDev ? ' ws: wss:' : ''}`,
+  // https://*.e2b.app: taps and typing sent to the owner's Android device sandbox.
+  `connect-src 'self' blob: https://api.elevenlabs.io https://*.e2b.app${isDev ? ' ws: wss:' : ''}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   // Live previews and desktop streams run on E2B sandbox hosts; 'self' keeps

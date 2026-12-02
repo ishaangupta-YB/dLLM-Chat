@@ -505,15 +505,27 @@ function sanitizeProject(raw: unknown): CodeProject {
       if (typeof v === 'string' && /^[\w.\-/@]{1,160}$/.test(k) && !k.includes('..')) files[k] = v;
     }
   }
-  const sb = p.sandbox as { id?: unknown; token?: unknown } | undefined;
+  const ref = (v: unknown) => {
+    const r = v as { id?: unknown; token?: unknown } | undefined;
+    return r && typeof r.id === 'string' && /^[a-z0-9]{8,40}$/.test(r.id) && typeof r.token === 'string' && /^[A-Za-z0-9_-]{20,128}$/.test(r.token)
+      ? { id: r.id, token: r.token }
+      : undefined;
+  };
+  const sandbox = ref(p.sandbox);
+  const device = ref(p.device);
+  const a = p.apk as Partial<NonNullable<CodeProject['apk']>> | undefined;
+  const apk =
+    a && typeof a.url === 'string' && /^https:\/\/[a-z0-9.-]+\.e2b\.app\/files\?/.test(a.url) && a.url.length < 4000 && typeof a.expiresAt === 'number'
+      ? { url: a.url, name: typeof a.name === 'string' ? a.name.slice(0, 80) : 'app-debug.apk', bytes: typeof a.bytes === 'number' ? a.bytes : undefined, expiresAt: a.expiresAt }
+      : undefined;
   return {
     files,
     activeFile: typeof p.activeFile === 'string' && files[p.activeFile] !== undefined ? p.activeFile : Object.keys(files)[0],
     version: typeof p.version === 'number' ? p.version : 0,
-    engine: p.engine === 'vite' ? 'vite' : 'html',
-    ...(sb && typeof sb.id === 'string' && /^[a-z0-9]{8,40}$/.test(sb.id) && typeof sb.token === 'string' && /^[A-Za-z0-9_-]{20,128}$/.test(sb.token)
-      ? { sandbox: { id: sb.id, token: sb.token } }
-      : {}),
+    engine: p.engine === 'vite' || p.engine === 'android' ? p.engine : 'html',
+    ...(sandbox ? { sandbox } : {}),
+    ...(device ? { device } : {}),
+    ...(apk ? { apk } : {}),
   };
 }
 

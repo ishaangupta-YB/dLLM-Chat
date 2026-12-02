@@ -37,7 +37,9 @@ import { restoreVersion } from "./code-chat";
 import { CodePane } from "./code-pane";
 import { LogsPane } from "./logs-pane";
 import { PreviewPane } from "./preview-pane";
+import { isSandboxEngine, projectEngine } from "@/lib/code-agent/use-code-agent";
 import { SandboxPreview } from "./sandbox-preview";
+import { AndroidPreview } from "./android-preview";
 
 /** Segmented control on Radix Tabs (roving focus, arrow keys). */
 export function SegmentedTabs<T extends string>({
@@ -131,7 +133,10 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
   const page = useWorkspaceStore((s) => s.page);
   const setPage = useWorkspaceStore((s) => s.setPage);
   const files = useChatStore((s) => s.conversations[conversationId]?.project?.files);
-  const vite = useChatStore((s) => s.conversations[conversationId]?.project?.engine === "vite");
+  const engine = useChatStore((s) => projectEngine(s.conversations[conversationId]?.project));
+  const vite = isSandboxEngine(engine);
+  const android = engine === "android";
+  const apk = useChatStore((s) => s.conversations[conversationId]?.project?.apk);
   const previewUrl = useWorkspaceStore((s) => (s.sandbox.status === "ready" ? s.sandbox.previewUrl : undefined));
   const title = useChatStore((s) => s.conversations[conversationId]?.title);
   const streaming = useChatStore((s) => s.streaming !== null);
@@ -175,7 +180,7 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
         />
       )}
 
-      {effectiveTab === "preview" && (
+      {effectiveTab === "preview" && !android && (
         <div className="ml-1 hidden items-center gap-0.5 md:flex" role="group" aria-label="Preview width">
           {DEVICES.map((d) => (
             <IconButton key={d.id} label={d.label} pressed={device === d.id} onClick={() => setDevice(d.id)} testId={`device-${d.id}`}>
@@ -203,7 +208,7 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
       )}
 
       <div className="ml-auto flex items-center gap-0.5">
-        {effectiveTab === "preview" && (
+        {effectiveTab === "preview" && !android && (
           <IconButton label="Reload preview" onClick={reload} disabled={vite ? !previewUrl : !html} testId="preview-reload">
             <RotateCwIcon className="size-4" />
           </IconButton>
@@ -266,14 +271,31 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
               <FileArchiveIcon className="size-4" /> Project (.zip)
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={downloadHtml} disabled={vite || !html} className="text-xs">
-              <FileCode2Icon className="size-4" /> Single HTML file
-            </DropdownMenuItem>
+            {android ? (
+              <DropdownMenuItem
+                disabled={!apk}
+                onSelect={() => {
+                  if (!apk) return;
+                  if (apk.expiresAt <= Date.now()) toast.info("That download link expired. Ask Mercury to build again for a fresh one.");
+                  else window.open(apk.url, "_blank", "noopener,noreferrer");
+                }}
+                className="text-xs"
+                data-testid="download-apk"
+              >
+                <SmartphoneIcon className="size-4" /> Android app (.apk)
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onSelect={downloadHtml} disabled={vite || !html} className="text-xs">
+                <FileCode2Icon className="size-4" /> Single HTML file
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <IconButton label="Open in new tab" onClick={openTab} disabled={vite ? !previewUrl : !html} testId="preview-open-tab">
-          <ExternalLinkIcon className="size-4" />
-        </IconButton>
+        {!android && (
+          <IconButton label="Open in new tab" onClick={openTab} disabled={vite ? !previewUrl : !html} testId="preview-open-tab">
+            <ExternalLinkIcon className="size-4" />
+          </IconButton>
+        )}
       </div>
     </div>
   );
@@ -286,12 +308,14 @@ export function WorkspaceBody({ conversationId, view }: { conversationId: string
   const files = project?.files ?? EMPTY_FILES;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {project?.engine === "vite" ? (
+      {project?.engine === "android" ? (
+        <AndroidPreview conversationId={conversationId} className={cn(view !== "preview" && "hidden")} />
+      ) : project?.engine === "vite" ? (
         <SandboxPreview conversationId={conversationId} className={cn(view !== "preview" && "hidden")} />
       ) : (
         <PreviewPane files={files} streaming={streaming} className={cn(view !== "preview" && "hidden")} />
       )}
-      {view === "logs" && project?.engine === "vite" && <LogsPane conversationId={conversationId} />}
+      {view === "logs" && isSandboxEngine(projectEngine(project)) && <LogsPane conversationId={conversationId} />}
       {view === "code" && (
         <CodePane conversationId={conversationId} files={files} activeFile={project?.activeFile} streaming={streaming} />
       )}

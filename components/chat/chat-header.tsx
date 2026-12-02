@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { getModel } from "@/lib/models";
+import { CODE_AGENT_SETTINGS, getModel } from "@/lib/models";
 import { useChatStore } from "@/lib/store/chat-store";
 import type { AppMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -28,8 +28,8 @@ export function ChatHeader() {
   const streaming = useChatStore((s) => s.streaming !== null);
   const createConversation = useChatStore((s) => s.createConversation);
   const { isMobile, state } = useSidebar();
-  const info = getModel(model);
   const isCode = hydrated && appMode === "code";
+  const info = getModel(isCode ? CODE_AGENT_SETTINGS.model : model);
   const fallbackTitle = isCode ? "New project" : "New chat";
 
   return (
@@ -76,13 +76,17 @@ export function ChatHeader() {
             >
               <ModeIcon mode={mode} className={cn("size-3", mode === "diffusing" && "text-primary")} />
               {info?.name ?? model}
-              {info?.badge && (
-                <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">{info.badge}</span>
+              {isCode ? (
+                <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">High</span>
+              ) : (
+                info?.badge && <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">{info.badge}</span>
               )}
             </Badge>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-64">
-            {info?.description} {MODE_COPY[mode].label} mode.
+            {isCode
+              ? "Code mode always uses Mercury 3 with high reasoning for the best results."
+              : `${info?.description ?? ""} ${MODE_COPY[mode].label} mode.`}
           </TooltipContent>
         </Tooltip>
 

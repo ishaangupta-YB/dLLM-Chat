@@ -13,6 +13,7 @@ import { sandboxFetch, SandboxApiError } from "@/lib/sandbox/client-api";
 import type { SandboxInfoResponse } from "@/lib/sandbox/types";
 import { useSandboxLifecycle } from "@/lib/sandbox/use-sandbox-lifecycle";
 import { useChatStore } from "@/lib/store/chat-store";
+import { RunActivity } from "./run-activity";
 import { cn } from "@/lib/utils";
 
 export const PAUSED_MESSAGE = "Paused to save resources. Click to resume.";
@@ -79,7 +80,7 @@ export function SandboxPreview({ conversationId, className }: { conversationId: 
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", className)} data-testid="sandbox-preview">
-      <StatusLine status={status} message={view.message} streaming={streaming} onResume={resume} onRestore={restore} />
+      <StatusLine conversationId={conversationId} status={status} message={view.message} streaming={streaming} onResume={resume} onRestore={restore} />
       <div className="relative min-h-0 flex-1 overflow-auto bg-muted/40 dark:bg-muted/20">
         {url && status === "ready" ? (
           <div className={cn("mx-auto h-full transition-[width] duration-300 ease-out", device !== "desktop" && "py-4")} style={{ width: DEVICE_WIDTH[device], maxWidth: "100%" }}>
@@ -122,7 +123,9 @@ function StatusLine({
   streaming,
   onResume,
   onRestore,
+  conversationId,
 }: {
+  conversationId?: string;
   status: string;
   message?: string;
   streaming: boolean;
@@ -140,6 +143,7 @@ function StatusLine({
       {status === "ready" && (
         <>
           <span className="size-2 rounded-full bg-emerald-500" aria-hidden /> Ready
+          {conversationId && <RunActivity conversationId={conversationId} compact className="ml-auto max-w-[70%]" />}
         </>
       )}
       {status === "paused" && (

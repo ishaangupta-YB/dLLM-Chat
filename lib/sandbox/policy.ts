@@ -2,7 +2,12 @@
 // Runtime overrides (kill switch, caps, budget) come from Global Config via
 // lib/sandbox/config.ts; these are the defaults. Safe to import anywhere.
 
-export type SandboxKind = 'code' | 'desktop';
+/**
+ * code: Vite builder (paused when idle). desktop: browser/computer (killed).
+ * android: Gradle builder for Android apps (paused). device: Android 16 phone (killed).
+ */
+export type SandboxKind = 'code' | 'desktop' | 'android' | 'device';
+export const SANDBOX_KINDS: readonly SandboxKind[] = ['code', 'desktop', 'android', 'device'];
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -46,12 +51,32 @@ export const POLICY: Record<SandboxKind, KindPolicy> = {
     perOwnerRunning: 1,
     publicPort: 6080,
   },
+  android: {
+    templateEnv: 'E2B_TEMPLATE_ANDROID_BUILDER',
+    defaultTemplate: 'dllm-android-builder',
+    idleMs: 10 * MIN,
+    onTimeout: 'pause',
+    pausedRetentionMs: 3 * 24 * HOUR,
+    hardCapMs: 45 * MIN,
+    perOwnerRunning: 1,
+    publicPort: 0,
+  },
+  device: {
+    templateEnv: 'E2B_TEMPLATE_ANDROID_DEVICE',
+    defaultTemplate: 'android-16',
+    idleMs: 5 * MIN,
+    onTimeout: 'kill',
+    pausedRetentionMs: null,
+    hardCapMs: 30 * MIN,
+    perOwnerRunning: 1,
+    publicPort: 8090,
+  },
 };
 
 /** Global running sandboxes across all owners (Hobby allows 10; keep headroom). */
 export const MAX_RUNNING = 6;
-/** Running server-key sandboxes per caller network (IP), across owner ids. */
-export const MAX_PER_CLIENT = 2;
+/** Running server-key sandboxes per caller network (IP), across owner ids (an Android session uses two). */
+export const MAX_PER_CLIENT = 3;
 /** Per-owner create bucket: CREATE_BURST creates per CREATE_WINDOW_MS. */
 export const CREATE_BURST = 3;
 export const CREATE_WINDOW_MS = 10 * MIN;
@@ -69,6 +94,8 @@ export const PRICE = { vcpuHour: 0.0504, gibHour: 0.0162 } as const;
 export const RESOURCES: Record<SandboxKind, { cpuCount: number; memoryMB: number }> = {
   code: { cpuCount: 2, memoryMB: 2048 },
   desktop: { cpuCount: 2, memoryMB: 4096 },
+  android: { cpuCount: 4, memoryMB: 6144 },
+  device: { cpuCount: 8, memoryMB: 4096 },
 };
 
 /** USD for a run of `seconds` with the given resources. */
@@ -82,4 +109,4 @@ export const APP_TAG = 'dllm-chat';
 export const METADATA_VERSION = '1';
 
 /** Agent step budgets (plan.md section 8). */
-export const STEPS = { orchestrator: 8, browser: 25, computer: 30, code: 30 } as const;
+export const STEPS = { orchestrator: 8, browser: 25, computer: 30, code: 30, android: 40 } as const;

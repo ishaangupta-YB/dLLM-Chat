@@ -68,5 +68,25 @@ export function isReasoningEffort(v: unknown): v is ReasoningEffort {
   return v === 'instant' || v === 'low' || v === 'medium' || v === 'high';
 }
 
+/**
+ * Code mode always runs the best model at the deepest reasoning, whatever the
+ * chat settings say (enforced on the server for every code engine).
+ */
+export const CODE_AGENT_SETTINGS = Object.freeze({
+  model: 'mercury-3' as ChatModelId,
+  reasoningEffort: 'high' as ReasoningEffort,
+  maxCompletionTokens: 32_768,
+});
+
+/** Model request fields for a code agent turn. */
+export function codeAgentRequest(): Record<string, unknown> {
+  const info = getModel(CODE_AGENT_SETTINGS.model);
+  return {
+    model: CODE_AGENT_SETTINGS.model,
+    reasoning_effort: CODE_AGENT_SETTINGS.reasoningEffort,
+    max_completion_tokens: Math.min(info?.maxOutputTokens ?? CODE_AGENT_SETTINGS.maxCompletionTokens, CODE_AGENT_SETTINGS.maxCompletionTokens),
+  };
+}
+
 /** FIM / Next Edit model (served only on /v1/fim and /v1/edit). */
 export const FIM_MODEL = 'mercury-edit-2';

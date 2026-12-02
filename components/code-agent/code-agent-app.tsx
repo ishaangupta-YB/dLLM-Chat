@@ -8,7 +8,7 @@ import type { Layout } from 'react-resizable-panels';
 import { CodeXmlIcon, FileCode2Icon, MessageSquareIcon, MonitorIcon, TerminalSquareIcon } from 'lucide-react';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ensureCodeConversation } from '@/lib/code-agent/use-code-agent';
+import { ensureCodeConversation, isSandboxEngine, projectEngine } from '@/lib/code-agent/use-code-agent';
 import { useVersionsStore } from '@/lib/code-agent/versions';
 import { hydrateWorkspacePrefs, useWorkspaceStore } from '@/lib/code-agent/workspace-store';
 import { useChatStore } from '@/lib/store/chat-store';
@@ -97,7 +97,7 @@ function MobileLayout({ conversationId }: { conversationId: string }) {
   const tab = useWorkspaceStore((s) => s.mobileTab);
   const setTab = useWorkspaceStore((s) => s.setMobileTab);
   const streaming = useChatStore((s) => s.streaming?.conversationId === conversationId);
-  const vite = useChatStore((s) => s.conversations[conversationId]?.project?.engine === 'vite');
+  const vite = useChatStore((s) => isSandboxEngine(projectEngine(s.conversations[conversationId]?.project)));
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="code-agent">
       <div className="flex shrink-0 items-center gap-2 border-border/70 border-b px-3 py-2">

@@ -20,6 +20,8 @@ export interface SandboxRef {
    * persisted to localStorage (desktops are short-lived and the URL grants control).
    */
   streamUrl?: string;
+  /** Android devices: POST endpoint for taps/typing (owner only; never persisted). */
+  inputUrl?: string;
   /** Epoch ms the current run started (for the Live badge). */
   startedAt: number;
   /** Epoch ms E2B will act on the idle timer, if known. */
@@ -37,7 +39,7 @@ export const SANDBOX_HEADERS = {
 export const OwnerIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
 export const SandboxIdSchema = z.string().regex(/^[a-z0-9]{8,40}$/);
 export const TokenSchema = z.string().regex(/^[A-Za-z0-9_-]{20,128}$/);
-export const KindSchema = z.enum(['code', 'desktop']);
+export const KindSchema = z.enum(['code', 'desktop', 'android', 'device']);
 
 export const CreateBodySchema = z.object({
   kind: KindSchema,
