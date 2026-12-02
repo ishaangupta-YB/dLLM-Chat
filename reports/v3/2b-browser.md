@@ -28,6 +28,11 @@ typecheck, lint and all 482 unit tests pass after the last merge.
 - Verified: typecheck, lint (no new warnings) and unit tests on every commit; the tool layer and approval rules against the real driver on a live desktop; no sandboxes left running.
 - Not verified: the full chat with a real model (no Mercury key); the e2e `tests/e2e/api.spec.ts` suite (needs a live Mercury key; the v2 path is unchanged and covered by unit tests); `next build`; the UI round trip with 2C (approve → resume) in a browser.
 
+## Update after merging 1B/2A
+- New desktops get a warm-up `bdrv tabs` call (30 s timeout) right after creation (Chrome cold start is 9 to 17 s). Driver calls use 30 s timeouts.
+- Approval screenshots use the driver's `mime` field.
+- Live eval re-run on the merged tree: 15/15.
+
 ## Notes and known limits
 - The initial allowed domains come from the browse task, which the orchestrator model writes. A prompt-injected orchestrator could name an attacker domain there. The risky-action approvals still apply. Stricter option: intersect with domains in the user's own messages.
 - JS or redirect navigation after a click can land on a domain that is not allowed. It is not auto-allowed, but the page is shown.

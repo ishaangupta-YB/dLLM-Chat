@@ -35,7 +35,7 @@ uses, and each task ends with a content check. **The model is not in the loop.**
 | 14 | tabs | click `target=_blank` link, tabs, tab 0 | tab switch ok |
 | 15 | allow-all-sites | allow_all_sites | `approve` titled "Allow all sites for this session" |
 
-## Results (2026-12-01)
+## Results (2026-12-01; re-run 2026-12-02 after merging 1B/2A: 15/15 again, median 5.7 s, first task 16.1 s incl. Chrome cold start)
 
 **E2B, template `dllm-desktop`** (built by 1B; one desktop, `BDRV_ALLOW_LOCAL=1`, killed in `finally`, none left afterwards):
 
