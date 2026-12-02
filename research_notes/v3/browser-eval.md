@@ -37,8 +37,20 @@ uses, and each task ends with a content check. **The model is not in the loop.**
 
 ## Results (2026-12-01)
 
-**E2B:** not run. `Sandbox.create('dllm-desktop')` returned `404: template 'dllm-desktop' not found` (workstream 1B
-has not built it yet). Re-run the E2B command above once the template exists.
+**E2B, template `dllm-desktop`** (built by 1B; one desktop, `BDRV_ALLOW_LOCAL=1`, killed in `finally`, none left afterwards):
+
+| Result | Value |
+| --- | --- |
+| Passed | 15 / 15 |
+| Median wall time per task | 5.6 s (the first task includes the Chrome cold start: 11.9 s) |
+| Longest task | fill-form, 6 steps, 11.0 s |
+
+Two earlier E2B attempts did not finish. In the first, the page server stopped after 60 s because `commands.run`
+applies its default `timeoutMs` to background commands as well (fixed with `timeoutMs: 0`). In the second, the
+sandbox was killed from outside in the middle of the run (it reported "sandbox not found"; probably another
+workstream cleaning up `dllm-chat-dev` sandboxes).
+
+An earlier probe of the template returned `404: template 'dllm-desktop' not found`, so the first run was local:
 
 **Local, real driver** (1B's `bdrv.mjs`/`logic.mjs` from commit `654e584`, headless `google-chrome`, this container):
 
