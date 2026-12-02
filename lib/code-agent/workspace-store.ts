@@ -4,7 +4,7 @@
 // preview, the console and the mobile tabs). Not persisted except the device.
 import { create } from 'zustand';
 
-export type WorkspaceTab = 'preview' | 'code';
+export type WorkspaceTab = 'preview' | 'code' | 'logs';
 export type MobileTab = 'chat' | WorkspaceTab;
 export type PreviewDevice = 'desktop' | 'tablet' | 'mobile';
 export type LogLevel = 'log' | 'info' | 'warn' | 'error';
@@ -22,6 +22,20 @@ export const DEVICE_WIDTH: Record<PreviewDevice, string> = {
   tablet: '768px',
   mobile: '390px',
 };
+
+/** v3: live state of the project's code sandbox (Vite engine). Not persisted. */
+export type SandboxViewStatus = 'idle' | 'starting' | 'ready' | 'paused' | 'gone' | 'error';
+
+export interface SandboxView {
+  status: SandboxViewStatus;
+  /** Public Vite dev server URL (https://5173-<id>.e2b.app). */
+  previewUrl?: string;
+  /** Sandbox the status refers to. */
+  id?: string;
+  message?: string;
+}
+
+const IDLE_SANDBOX: SandboxView = { status: 'idle' };
 
 const MAX_LOGS = 300;
 let logId = 0;
@@ -48,6 +62,9 @@ interface WorkspaceState {
   swapFrame: (frame: number) => void;
   clearLogs: () => void;
   setHtml: (html: string | null) => void;
+  sandbox: SandboxView;
+  setSandbox: (v: SandboxView) => void;
+  patchSandbox: (v: Partial<SandboxView>) => void;
   reset: () => void;
 }
 
@@ -90,7 +107,10 @@ export const useWorkspaceStore = create<WorkspaceState>()((set) => ({
   swapFrame: (frame) => set((s) => ({ logs: s.logs.filter((l) => l.frame >= frame) })),
   clearLogs: () => set({ logs: [] }),
   setHtml: (html) => set({ html }),
-  reset: () => set({ page: undefined, logs: [], html: null, tab: 'preview' }),
+  sandbox: IDLE_SANDBOX,
+  setSandbox: (sandbox) => set({ sandbox }),
+  patchSandbox: (v) => set((s) => ({ sandbox: { ...s.sandbox, ...v } })),
+  reset: () => set({ page: undefined, logs: [], html: null, tab: 'preview', sandbox: IDLE_SANDBOX }),
 }));
 
 /** Load persisted UI preferences (call once on mount, client only). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "sonner";
 import {
@@ -33,7 +33,16 @@ import {
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Suggestion } from "@/components/ai-elements/suggestion";
 import { Task, TaskContent, TaskItem, TaskItemFile, TaskTrigger } from "@/components/ai-elements/task";
-import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,11 +51,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { useCodeAgent } from "@/lib/code-agent/use-code-agent";
+import { ENGINE_LABEL, setProjectEngine, startProjectWithEngine, useCodeAgent, type CodeEngine } from "@/lib/code-agent/use-code-agent";
 import { useProjectVersions, type ProjectVersion } from "@/lib/code-agent/versions";
 import { useChatStore } from "@/lib/store/chat-store";
 import type { ChatMessage, ToolCallRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { ApprovalCard } from "./approval-card-fallback";
 import { FileIconFor } from "./code-pane";
 
 export const CODE_COMPOSER_ID = "code-agent-input";
@@ -57,6 +67,13 @@ const SUGGESTIONS = [
   "Animated 3D globe with three.js",
   "Expense tracker with a Chart.js dashboard",
   "Snake game",
+];
+
+const VITE_SUGGESTIONS = [
+  "Kanban board with drag and drop",
+  "Habit tracker with charts",
+  "Markdown notes app",
+  "Weather dashboard with sample data",
 ];
 
 const EMPTY: string[] = [];
@@ -89,6 +106,8 @@ export function CodeChat({ conversationId }: { conversationId: string }) {
 }
 
 function CodeEmptyState({ onPick }: { onPick: (prompt: string) => void }) {
+  const vite = useChatStore((s) => (s.activeId ? s.conversations[s.activeId]?.project?.engine === "vite" : false));
+  const suggestions = vite ? VITE_SUGGESTIONS : SUGGESTIONS;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-5 py-8 text-center">
       <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/25">
@@ -97,11 +116,13 @@ function CodeEmptyState({ onPick }: { onPick: (prompt: string) => void }) {
       <div className="space-y-1.5">
         <h2 className="font-semibold text-xl tracking-tight">What do you want to build?</h2>
         <p className="mx-auto max-w-sm text-muted-foreground text-sm">
-          Describe an app or a page. Mercury writes the HTML, CSS and JavaScript and runs it live in a secure preview.
+          {vite
+            ? "Describe an app. Mercury writes a React + TypeScript + Tailwind app, installs packages and runs it live in a cloud sandbox."
+            : "Describe an app or a page. Mercury writes the HTML, CSS and JavaScript and runs it live in a secure preview."}
         </p>
       </div>
       <div className="flex max-w-md flex-wrap justify-center gap-2" data-testid="code-suggestions">
-        {SUGGESTIONS.map((s) => (
+        {suggestions.map((s) => (
           <Suggestion key={s} suggestion={s} onClick={onPick} className="h-8 bg-card/70 text-[13px] font-normal" />
         ))}
       </div>
@@ -135,7 +156,7 @@ const CodeMessageRow = memo(function CodeMessageRow({
 function AssistantTurn({ conversationId, message, isLast }: { conversationId: string; message: ChatMessage; isLast: boolean }) {
   const versions = useProjectVersions(conversationId);
   const version = versions.find((v) => v.messageId === message.id);
-  const { regenerate } = useCodeAgent();
+  const { regenerate, decide } = useCodeAgent();
   const streaming = useChatStore((s) => s.streaming !== null);
   const pending = !!message.pending;
   const tools = message.toolCalls ?? [];
@@ -161,6 +182,14 @@ function AssistantTurn({ conversationId, message, isLast }: { conversationId: st
             {rest}
           </MessageResponse>
         )}
+        {message.approvals?.map((a) => (
+          <ApprovalCard
+            key={a.id}
+            approval={a}
+            disabled={streaming || !a.approvalToken}
+            onDecide={(approved) => void decide(message.id, a.id, approved)}
+          />
+        ))}
         {message.error && (
           <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive text-xs">
             <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -293,8 +322,11 @@ function VersionCheckpoint({ conversationId, version }: { conversationId: string
 export function restoreVersion(conversationId: string, version: ProjectVersion) {
   const s = useChatStore.getState();
   if (s.streaming) return;
-  const activeFile = s.conversations[conversationId]?.project?.activeFile;
+  const project = s.conversations[conversationId]?.project;
+  const activeFile = project?.activeFile;
   s.setProject(conversationId, {
+    // Keep the engine and the sandbox ref (the sandbox gets the files on the next request).
+    ...project,
     files: { ...version.files },
     activeFile: activeFile && version.files[activeFile] != null ? activeFile : undefined,
     version: 0,
@@ -366,38 +398,81 @@ function ComposerForm() {
 }
 
 function RuntimeMenu() {
+  const conversationId = useChatStore((s) => s.activeId);
+  const engine: CodeEngine = useChatStore((s) => (s.activeId && s.conversations[s.activeId]?.project?.engine === "vite" ? "vite" : "html"));
+  const nonEmpty = useChatStore((s) => {
+    const c = s.activeId ? s.conversations[s.activeId] : undefined;
+    return !!c && (c.messages.length > 0 || Object.keys(c.project?.files ?? {}).length > 0);
+  });
+  const streaming = useChatStore((s) => s.streaming !== null);
+  const [pending, setPending] = useState<CodeEngine | null>(null);
+
+  const pick = (next: CodeEngine) => {
+    if (next === engine || !conversationId) return;
+    if (nonEmpty) setPending(next);
+    else setProjectEngine(conversationId, next);
+  };
+
+  const items: { id: CodeEngine; icon: typeof GlobeIcon; desc: string }[] = [
+    { id: "html", icon: GlobeIcon, desc: "HTML, CSS and JavaScript with CDN libraries. Runs in your browser." },
+    { id: "vite", icon: BoxIcon, desc: "React, TypeScript, Tailwind and npm packages in a cloud sandbox." },
+  ];
+  const Current = engine === "vite" ? BoxIcon : GlobeIcon;
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7 gap-1.5 rounded-full px-2.5 text-muted-foreground text-xs" data-testid="runtime-menu">
-          <GlobeIcon className="size-3.5" />
-          HTML · CSS · JS
-          <ChevronDownIcon className="size-3" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Runtime</DropdownMenuLabel>
-        <DropdownMenuItem className="items-start gap-2.5">
-          <GlobeIcon className="mt-0.5 size-4 text-primary" />
-          <div className="flex-1">
-            <div className="font-medium text-sm">Static web</div>
-            <div className="text-muted-foreground text-xs">HTML, CSS and JavaScript with CDN libraries</div>
-          </div>
-          <CheckIcon className="mt-0.5 size-4" />
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled className="items-start gap-2.5" data-testid="sandbox-coming-soon">
-          <BoxIcon className="mt-0.5 size-4" />
-          <div className="flex-1">
-            <div className="flex items-center gap-1.5 font-medium text-sm">
-              Sandbox (React, Node)
-              <Badge variant="secondary" className="h-4 rounded-full px-1.5 text-[10px]">
-                Coming soon
-              </Badge>
-            </div>
-            <div className="text-muted-foreground text-xs">Full-stack apps in a cloud sandbox</div>
-          </div>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={streaming}
+            className="h-7 gap-1.5 rounded-full px-2.5 text-muted-foreground text-xs"
+            data-testid="runtime-menu"
+            aria-label={`Engine: ${ENGINE_LABEL[engine]}`}
+          >
+            <Current className="size-3.5" />
+            {ENGINE_LABEL[engine]}
+            <ChevronDownIcon className="size-3" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-80">
+          <DropdownMenuLabel className="text-muted-foreground text-xs">Engine</DropdownMenuLabel>
+          {items.map((it) => (
+            <DropdownMenuItem key={it.id} className="items-start gap-2.5" onSelect={() => pick(it.id)} data-testid={`engine-${it.id}`}>
+              <it.icon className={cn("mt-0.5 size-4", engine === it.id && "text-primary")} />
+              <div className="flex-1">
+                <div className="font-medium text-sm">{ENGINE_LABEL[it.id]}</div>
+                <div className="text-muted-foreground text-xs">{it.desc}</div>
+              </div>
+              {engine === it.id && <CheckIcon className="mt-0.5 size-4" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Switch to {pending ? ENGINE_LABEL[pending] : ""}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Projects cannot change engine. This starts a new project with the {pending ? ENGINE_LABEL[pending] : ""} engine; your current
+              project stays in the sidebar.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="engine-switch-confirm"
+              onClick={() => {
+                if (pending) startProjectWithEngine(pending);
+                setPending(null);
+              }}
+            >
+              Start new project
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

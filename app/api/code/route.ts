@@ -11,6 +11,7 @@ import { UpstreamError } from '@/lib/server/inception';
 import { CODE_LIMITS, validateContent, validatePath } from '@/lib/code-agent/files';
 import { CODE_SYSTEM_PROMPT, filesContext } from '@/lib/code-agent/prompt';
 import { createFileTools, type FileToolsState } from '@/lib/code-agent/tools';
+import { handleViteRequest } from '@/lib/sandbox/code/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,6 +61,8 @@ export async function POST(req: NextRequest) {
 
   const raw = await readJson(req, MAX_BODY_BYTES);
   if (raw === null) return jsonError('Invalid or oversized JSON body.', 400, 'bad_request');
+  // v3: React + Vite in the owner's E2B sandbox (STEPS.code, up to 200 files).
+  if (typeof raw === 'object' && (raw as { engine?: unknown }).engine === 'vite') return handleViteRequest(req, raw);
   const parsed = BodySchema.safeParse(raw);
   if (!parsed.success) return jsonError(parsed.error.issues[0]?.message ?? 'Invalid request.', 400, 'bad_request');
   const { messages, model, reasoningEffort, files, tools: toolConfig } = parsed.data;

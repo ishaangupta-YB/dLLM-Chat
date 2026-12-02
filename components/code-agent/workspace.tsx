@@ -13,6 +13,7 @@ import {
   RotateCwIcon,
   SmartphoneIcon,
   TabletIcon,
+  TerminalSquareIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +35,9 @@ import { useChatStore } from "@/lib/store/chat-store";
 import { cn } from "@/lib/utils";
 import { restoreVersion } from "./code-chat";
 import { CodePane } from "./code-pane";
+import { LogsPane } from "./logs-pane";
 import { PreviewPane } from "./preview-pane";
+import { SandboxPreview } from "./sandbox-preview";
 
 /** Segmented control on Radix Tabs (roving focus, arrow keys). */
 export function SegmentedTabs<T extends string>({
@@ -128,13 +131,15 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
   const page = useWorkspaceStore((s) => s.page);
   const setPage = useWorkspaceStore((s) => s.setPage);
   const files = useChatStore((s) => s.conversations[conversationId]?.project?.files);
+  const vite = useChatStore((s) => s.conversations[conversationId]?.project?.engine === "vite");
+  const previewUrl = useWorkspaceStore((s) => (s.sandbox.status === "ready" ? s.sandbox.previewUrl : undefined));
   const title = useChatStore((s) => s.conversations[conversationId]?.title);
   const streaming = useChatStore((s) => s.streaming !== null);
   const versions = useProjectVersions(conversationId);
   const paths = files ? Object.keys(files) : [];
-  const pages = sortPaths(paths.filter((p) => /\.html?$/i.test(p)));
+  const pages = vite ? [] : sortPaths(paths.filter((p) => /\.html?$/i.test(p)));
   const currentPage = files ? pickPage(files, page) : null;
-  const effectiveTab = showTabs ? tab : mobileTab === "code" ? "code" : "preview";
+  const effectiveTab = showTabs ? tab : mobileTab === "chat" ? "preview" : mobileTab;
 
   const slug = (title ?? "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "project";
 
@@ -147,6 +152,10 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
     downloadBlob(html.replace(/<script data-preview-bootstrap>[\s\S]*?<\/script>/, ""), `${slug}.html`, "text/html");
   };
   const openTab = () => {
+    if (vite) {
+      if (previewUrl) window.open(previewUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (!html) return;
     openPreviewInNewTab(html).catch(() => toast.error("Could not open the preview in a new tab."));
   };
@@ -161,6 +170,7 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
           items={[
             { value: "preview", label: "Preview", icon: <MonitorIcon className="size-3.5" /> },
             { value: "code", label: "Code", icon: <FileCode2Icon className="size-3.5" /> },
+            ...(vite ? [{ value: "logs" as const, label: "Logs", icon: <TerminalSquareIcon className="size-3.5" /> }] : []),
           ]}
         />
       )}
@@ -194,7 +204,7 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
 
       <div className="ml-auto flex items-center gap-0.5">
         {effectiveTab === "preview" && (
-          <IconButton label="Reload preview" onClick={reload} disabled={!html} testId="preview-reload">
+          <IconButton label="Reload preview" onClick={reload} disabled={vite ? !previewUrl : !html} testId="preview-reload">
             <RotateCwIcon className="size-4" />
           </IconButton>
         )}
@@ -256,12 +266,12 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
               <FileArchiveIcon className="size-4" /> Project (.zip)
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={downloadHtml} disabled={!html} className="text-xs">
+            <DropdownMenuItem onSelect={downloadHtml} disabled={vite || !html} className="text-xs">
               <FileCode2Icon className="size-4" /> Single HTML file
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <IconButton label="Open in new tab" onClick={openTab} disabled={!html} testId="preview-open-tab">
+        <IconButton label="Open in new tab" onClick={openTab} disabled={vite ? !previewUrl : !html} testId="preview-open-tab">
           <ExternalLinkIcon className="size-4" />
         </IconButton>
       </div>
@@ -270,13 +280,18 @@ export function WorkspaceToolbar({ conversationId, showTabs = true }: { conversa
 }
 
 /** Preview and Code views. The preview stays mounted while the Code tab is shown. */
-export function WorkspaceBody({ conversationId, view }: { conversationId: string; view: "preview" | "code" }) {
+export function WorkspaceBody({ conversationId, view }: { conversationId: string; view: "preview" | "code" | "logs" }) {
   const project = useChatStore((s) => s.conversations[conversationId]?.project);
   const streaming = useChatStore((s) => s.streaming?.conversationId === conversationId);
   const files = project?.files ?? EMPTY_FILES;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <PreviewPane files={files} streaming={streaming} className={cn(view !== "preview" && "hidden")} />
+      {project?.engine === "vite" ? (
+        <SandboxPreview conversationId={conversationId} className={cn(view !== "preview" && "hidden")} />
+      ) : (
+        <PreviewPane files={files} streaming={streaming} className={cn(view !== "preview" && "hidden")} />
+      )}
+      {view === "logs" && project?.engine === "vite" && <LogsPane conversationId={conversationId} />}
       {view === "code" && (
         <CodePane conversationId={conversationId} files={files} activeFile={project?.activeFile} streaming={streaming} />
       )}
