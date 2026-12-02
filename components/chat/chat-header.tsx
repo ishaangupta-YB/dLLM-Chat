@@ -11,6 +11,7 @@ import { getModel } from "@/lib/models";
 import { useChatStore } from "@/lib/store/chat-store";
 import type { AppMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { LiveBadge } from "@/components/computer/live-badge";
 import { AnimatedTitle } from "./animated-title";
 import { ModeIcon, MODE_COPY } from "./settings-controls";
 import { useStoreHydrated } from "./use-store-hydrated";
@@ -66,6 +67,7 @@ export function ChatHeader() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {hydrated && !isCode && <LiveBadge />}
         <Tooltip>
           <TooltipTrigger asChild>
             <Badge

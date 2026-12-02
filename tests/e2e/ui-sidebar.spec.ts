@@ -124,6 +124,9 @@ test.describe('persistence', () => {
         utilities: true,
         mcp: { deepwiki: true, context7: true },
         customMcp: [],
+        // v3 computer tools default off.
+        browser: false,
+        desktop: false,
       },
       aiTitles: true,
       voiceEngine: 'browser',
