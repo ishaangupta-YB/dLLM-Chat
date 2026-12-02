@@ -19,6 +19,7 @@ import { jsonError } from '@/lib/server/guard';
 import { UpstreamError } from '@/lib/server/inception';
 import { authorizeOptional, connectOwned, createSandbox, SandboxError, type SandboxAuth } from '@/lib/sandbox/server';
 import { POLICY } from '@/lib/sandbox/policy';
+import { isMockEnabled } from '@/lib/sandbox/mock';
 import { CODE_AGENT_MAX_STEPS, createCodeAgentTools, newCodeState, VITE_SYSTEM_PROMPT, viteFilesContext } from '@/lib/agents/code-agent';
 import { emitLog } from './logs';
 import { ViteBodySchema, type ViteBody } from './schema';
@@ -51,7 +52,11 @@ export function sandboxErrorMessage(err: unknown): string {
   return 'The response stream was interrupted.';
 }
 
-const previewUrlOf = (sandbox: Sandbox) => `https://${sandbox.getHost(POLICY.code.publicPort)}`;
+/** Public dev-server URL (SANDBOX_MOCK=1: the same-origin stand-in page, as lib/sandbox/mock.ts serves it). */
+const previewUrlOf = (sandbox: Sandbox) =>
+  isMockEnabled()
+    ? `/sandbox-mock/preview?id=${encodeURIComponent(sandbox.sandboxId)}`
+    : `https://${sandbox.getHost(POLICY.code.publicPort)}`;
 
 export async function handleViteRequest(req: NextRequest, raw: unknown): Promise<Response> {
   const parsed = ViteBodySchema.safeParse(raw);

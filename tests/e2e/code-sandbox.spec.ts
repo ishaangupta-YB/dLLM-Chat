@@ -220,4 +220,24 @@ test.describe('code mode: sandbox (React + Vite) engine', () => {
     // The dead ref was dropped before restoring.
     expect(sync.sandboxes).toBeUndefined();
   });
+
+  // Real routes against 1A's in-memory sandboxes (server started with SANDBOX_MOCK=1 SANDBOX_OPEN=1).
+  test('SANDBOX_MOCK: restore through the real /api/code and sandbox routes', async ({ page }) => {
+    test.skip(process.env.SANDBOX_MOCK !== '1', 'needs the server started with SANDBOX_MOCK=1 SANDBOX_OPEN=1');
+    const bodies: Record<string, unknown>[] = [];
+    page.on('request', (r) => {
+      if (r.url().endsWith('/api/code') && r.method() === 'POST') bodies.push(r.postDataJSON());
+    });
+    // A ref the mock does not know: connect answers 404.
+    await seed(page, codeState({ engine: 'vite', files: { 'src/App.tsx': 'export default function App() { return null }\n' }, sandbox: { id: SID, token: TOKEN } }));
+    await page.goto('/');
+    await expect(page.getByTestId('sandbox-status')).toHaveAttribute('data-status', 'gone');
+    await page.getByTestId('sandbox-restore').click();
+    await expect(page.getByTestId('sandbox-status')).toHaveAttribute('data-status', 'ready');
+    await expect(page.getByTestId('sandbox-iframe')).toHaveAttribute('src', /^\/sandbox-mock\/preview\?id=[a-z0-9]+$/);
+    expect(bodies[0]).toMatchObject({ engine: 'vite', syncOnly: true });
+    expect(bodies[0].sandboxes).toBeUndefined();
+    const store = await page.evaluate(() => JSON.parse(localStorage.getItem('dllm-chat:v2') ?? '{}'));
+    expect(store.state.conversations['code-1'].project.sandbox.id).toMatch(/^[a-z0-9]{8,40}$/);
+  });
 });
