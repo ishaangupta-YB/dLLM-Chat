@@ -251,6 +251,12 @@ describe('snapshot formatting', () => {
     expect(formatSnapshotLine(link, 'iana.org')).toBe('- link "More" [ref=e1]');
   });
 
+  it('gives nameless links their path', () => {
+    expect(formatSnapshotLine({ depth: 0, role: 'link', name: '', ref: 'e1', href: 'https://x.com/vote?id=1' }, 'x.com')).toBe(
+      '- link [ref=e1] path="/vote"',
+    );
+  });
+
   it('clips long names', () => {
     const line = formatSnapshotLine({ depth: 0, role: 'link', name: 'x'.repeat(500), ref: 'e1' });
     expect(line.length).toBeLessThan(120);
