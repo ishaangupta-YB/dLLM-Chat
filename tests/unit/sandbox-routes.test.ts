@@ -12,7 +12,7 @@ let quota: typeof import('@/lib/sandbox/quota');
 let mock: typeof import('@/lib/sandbox/mock');
 
 const env = process.env as Record<string, string | undefined>;
-const KEYS = ['E2B_WEBHOOK_SECRET', 'CRON_SECRET', 'SANDBOX_KEY', 'E2B_API_KEY', 'SANDBOX_OPEN', 'SANDBOX_MOCK', 'SANDBOX_ACCESS_CODE'];
+const KEYS = ['WEBHOOK_KEY', 'E2B_WEBHOOK_SECRET', 'CRON_SECRET', 'SANDBOX_KEY', 'E2B_API_KEY', 'SANDBOX_OPEN', 'SANDBOX_MOCK', 'SANDBOX_ACCESS_CODE'];
 const saved: Record<string, string | undefined> = {};
 const OWNER = 'r'.repeat(32);
 
@@ -81,10 +81,58 @@ describe('POST /api/sandbox/webhook', () => {
       },
       sandbox_id: 'sbx123',
     });
-  const post = async (body: string, sig: string | null) => {
+  const post = async (body: string, sig: string | null, extra: Record<string, string> = {}) => {
     const { POST } = await import('@/app/api/sandbox/webhook/route');
-    return POST(new NextRequest('http://localhost/api/sandbox/webhook', { method: 'POST', body, headers: sig ? { 'e2b-signature': sig } : {} }));
+    return POST(
+      new NextRequest('http://localhost/api/sandbox/webhook', {
+        method: 'POST',
+        body,
+        headers: { ...(sig ? { 'e2b-signature': sig } : {}), ...extra },
+      }),
+    );
   };
+
+  it('uses WEBHOOK_KEY, preferring it over E2B_WEBHOOK_SECRET', async () => {
+    env.WEBHOOK_KEY = 'new-key';
+    env.E2B_WEBHOOK_SECRET = 'old-key';
+    const b = event('wk-1');
+    expect((await post(b, sign('old-key', b))).status).toBe(401);
+    expect((await post(b, sign('new-key', b))).status).toBe(200);
+    expect(ledger.todaySpendUsd()).toBeGreaterThan(0);
+  });
+
+  it('rejects an unknown signature version and an oversized body', async () => {
+    env.WEBHOOK_KEY = 'whsec';
+    const b = event('sv-1');
+    expect((await post(b, sign('whsec', b), { 'e2b-signature-version': 'v2' })).status).toBe(400);
+    expect((await post(b, sign('whsec', b), { 'e2b-signature-version': 'v1' })).status).toBe(200);
+    const big = JSON.stringify({ id: 'x', type: 'sandbox.lifecycle.killed', pad: 'a'.repeat(70_000) });
+    expect((await post(big, sign('whsec', big))).status).toBe(413);
+  });
+
+  it('acknowledges signed junk without recording, 400 on signed non-JSON', async () => {
+    env.WEBHOOK_KEY = 'whsec';
+    const junk = JSON.stringify({ hello: 'world' });
+    expect((await post(junk, sign('whsec', junk))).status).toBe(200);
+    expect((await post('not json', sign('whsec', 'not json'))).status).toBe(400);
+    expect(ledger.todaySpendUsd()).toBe(0);
+  });
+
+  it("does not count an event stamped on another UTC day, logs kill_reason, skips redelivery logs", async () => {
+    env.WEBHOOK_KEY = 'whsec';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const old = JSON.stringify({ ...JSON.parse(event('old-1')), timestamp: '2020-01-01T00:00:00Z' });
+    expect((await post(old, sign('whsec', old))).status).toBe(200);
+    expect(ledger.todaySpendUsd()).toBe(0);
+    const base = JSON.parse(event('kr-1'));
+    const k = JSON.stringify({ ...base, timestamp: new Date().toISOString(), event_data: { ...base.event_data, kill_reason: 'timeout' } });
+    await post(k, sign('whsec', k));
+    const again = await post(k, sign('whsec', k));
+    expect(await again.json()).toEqual({ ok: true, duplicate: true });
+    const lines = log.mock.calls.map((x) => String(x[0])).filter((l) => l.startsWith('[sandbox-cost]'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('reason=timeout');
+  });
 
   it('503 without a configured secret', async () => {
     expect((await post(event('a'), 'x')).status).toBe(503);

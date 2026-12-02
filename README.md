@@ -57,7 +57,7 @@ Open http://localhost:3000.
 | `SANDBOX_ACCESS_CODE` | one of these two | Access code users enter in Settings to use the server's E2B key. |
 | `SANDBOX_OPEN` | one of these two | `1` lets anyone use the server's E2B key (quotas still apply). Not recommended on a public URL. |
 | `CRON_SECRET` | recommended | Protects `/api/sandbox/reap` (Vercel sends it automatically to the daily cron). |
-| `E2B_WEBHOOK_SECRET` | no | Enables the lifecycle webhook `/api/sandbox/webhook` (cost log and daily budget). |
+| `WEBHOOK_KEY` | no (or `E2B_WEBHOOK_SECRET`) | Signature secret of the E2B lifecycle webhook at `/api/sandbox/webhook` (cost log and daily budget). |
 | `GLOBAL_CONFIG` / `EDGE_CONFIG` | no | Vercel Global Config connection string. Item `sandbox` = `{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }` overrides policy without a redeploy (`enabled:false` is a kill switch). |
 | `ANTHROPIC_API_KEY` | no | Enables vision computer use for everyone. `AI_VISION_MODEL` overrides the model. |
 | `E2B_TEMPLATE_VITE` / `E2B_TEMPLATE_DESKTOP` | no | Template names (default `dllm-vite-react` / `dllm-desktop`). |

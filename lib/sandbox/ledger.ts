@@ -32,11 +32,11 @@ export interface ExecutionRecord {
   memoryMB: number;
 }
 
-/** Add one execution to today's total. Returns its cost, or 0 for a duplicate. */
-export function recordExecution(rec: ExecutionRecord, now = Date.now()): number {
+/** Add one execution to today's total. Returns its cost, or null for a redelivered event. */
+export function recordExecution(rec: ExecutionRecord, now = Date.now()): number | null {
   roll(now);
   if (rec.eventId) {
-    if (seen.has(rec.eventId)) return 0;
+    if (seen.has(rec.eventId)) return null;
     if (seen.size >= MAX_SEEN) seen.delete(seen.keys().next().value as string);
     seen.set(rec.eventId, day);
   }
@@ -67,4 +67,13 @@ export function verifyE2bSignature(secret: string, rawBody: string, header: stri
   const got = Buffer.from(header.trim().replace(/=+$/, ''), 'utf8');
   if (got.length !== want.length) return false;
   return timingSafeEqual(got, want);
+}
+
+/**
+ * Signature secret, entered as the webhook's signature secret in the E2B
+ * console (or `signatureSecret` via the API). WEBHOOK_KEY is preferred;
+ * E2B_WEBHOOK_SECRET is the older name.
+ */
+export function webhookSecret(): string {
+  return (process.env.WEBHOOK_KEY || process.env.E2B_WEBHOOK_SECRET || '').trim();
 }

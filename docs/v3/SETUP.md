@@ -11,7 +11,7 @@ Everything below is what the owner does once. The code needs nothing else.
 | `SANDBOX_TOKEN_SECRET` | 32+ random characters, e.g. output of `openssl rand -base64 48` | yes in production (sandbox routes return 503 without it) |
 | `SANDBOX_ACCESS_CODE` | a code you choose; you type it once in Settings → Sandbox & computer use | yes, unless `SANDBOX_OPEN=1` |
 | `CRON_SECRET` | 32+ random characters | recommended (protects the daily reaper; Vercel sends it to the cron automatically) |
-| `E2B_WEBHOOK_SECRET` | random string, also used when registering the webhook (step 3) | optional |
+| `WEBHOOK_KEY` | random string; the same value goes in the E2B webhook's signature secret (step 3). `E2B_WEBHOOK_SECRET` is also accepted | optional |
 | `ANTHROPIC_API_KEY` | Anthropic key | optional, enables Desktop (vision) for everyone; users can instead add their own in Settings |
 
 Do not set `SANDBOX_MOCK` in Vercel (it is ignored there anyway). Do not set `SANDBOX_OPEN=1` on a public URL unless you accept anyone spending your credit up to the caps.
@@ -34,11 +34,21 @@ Redeploy after changing env vars.
 
 ## 3. Optional: lifecycle webhook (cost log and daily budget)
 
-Not needed for cleanup: E2B's own timeouts and paused-retention delete everything. The webhook only feeds the `[sandbox-cost]` log lines and the daily budget check. Register it once (replace the URL with your production domain):
+Not needed for cleanup: E2B's own timeouts and paused-retention delete everything, and running-sandbox caps are read live from E2B. The webhook only feeds the `[sandbox-cost]` log lines and the daily budget check.
+
+Console (Webhooks → Add a webhook):
+
+- **URL**: `https://dllmchat.vercel.app/api/sandbox/webhook` (exactly this path; any other path is a 404 and E2B retries it 3 times).
+- **Events**: `KILL` and `PAUSE` are the only ones used. `ALL` works too (other events are acknowledged and ignored) but costs extra function calls.
+- **Signature secret** (step 2): the exact value of `WEBHOOK_KEY` in Vercel.
+
+Or via the API:
 
 ```bash
-curl -X POST https://api.e2b.app/events/webhooks -H "X-API-Key: $E2B_API_KEY" -H "Content-Type: application/json" -d '{"name":"dllm-chat","url":"https://YOUR-DOMAIN/api/sandbox/webhook","enabled":true,"events":["sandbox.lifecycle.killed","sandbox.lifecycle.paused"],"signatureSecret":"SAME_VALUE_AS_E2B_WEBHOOK_SECRET"}'
+curl -X POST https://api.e2b.app/events/webhooks -H "X-API-Key: $E2B_API_KEY" -H "Content-Type: application/json" -d '{"name":"dllm-chat","url":"https://dllmchat.vercel.app/api/sandbox/webhook","enabled":true,"events":["sandbox.lifecycle.killed","sandbox.lifecycle.paused"],"signatureSecret":"SAME_VALUE_AS_WEBHOOK_KEY"}'
 ```
+
+What the endpoint does: verifies `e2b-signature` (base64 SHA-256 of secret + raw body, constant-time compare) before parsing, rejects signature versions other than `v1`, caps the body at 64 KB, dedupes retries by event `id`, counts only events stamped with the current UTC day, and logs no sandbox ids or owner hashes (a sandbox id opens its public preview). No `WEBHOOK_KEY` means 503 and nothing is recorded.
 
 Limitation: the daily budget total is kept in memory per server instance, so on Vercel it is approximate. The E2B console spend limit is the real cap.
 
