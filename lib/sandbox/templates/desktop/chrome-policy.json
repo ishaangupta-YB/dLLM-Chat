@@ -1,0 +1,15 @@
+{
+  "DownloadRestrictions": 3,
+  "URLBlocklist": ["file://*", "view-source:*", "javascript:*", "chrome://settings/*", "chrome://extensions/*"],
+  "PasswordManagerEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "AutofillAddressEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "DefaultBrowserSettingEnabled": false,
+  "PromotionalTabsEnabled": false,
+  "MetricsReportingEnabled": false,
+  "BackgroundModeEnabled": false,
+  "ExtensionInstallBlocklist": ["*"],
+  "TranslateEnabled": false
+}
