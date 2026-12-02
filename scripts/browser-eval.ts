@@ -115,7 +115,7 @@ async function e2bDesktop(): Promise<EvalDesktop> {
   });
   try {
     for (const [f, html] of Object.entries(PAGES)) await sbx.files.write(`${SITE_DIR}/${f}`, html);
-    await sbx.commands.run(`python3 -m http.server ${PORT} --bind 127.0.0.1 --directory ${SITE_DIR}`, { background: true });
+    await sbx.commands.run(`python3 -m http.server ${PORT} --bind 127.0.0.1 --directory ${SITE_DIR}`, { background: true, timeoutMs: 0 }); // 0: the default 60 s limit would kill the server
     await new Promise((r) => setTimeout(r, 1500));
   } catch (err) {
     await sbx.kill().catch(() => {});
