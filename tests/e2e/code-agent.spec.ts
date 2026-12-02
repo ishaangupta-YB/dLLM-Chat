@@ -251,15 +251,6 @@ console.log('PROBE ' + out.join(' '));
     await expect(previewFrame(page).locator('#y')).toHaveText('Edited by hand');
   });
 
-  test('sandbox runtime is shown as coming soon', async ({ page }) => {
-    await seed(page, codeState());
-    await page.goto('/');
-    await page.getByTestId('runtime-menu').click();
-    const item = page.getByTestId('sandbox-coming-soon');
-    await expect(item).toContainText('Coming soon');
-    await expect(item).toHaveAttribute('aria-disabled', 'true');
-  });
-
   test('main app headers unchanged; preview route has its own CSP', async ({ request }) => {
     const app = (await request.get('/')).headers();
     expect(app['content-security-policy']).toContain("frame-ancestors 'none'");

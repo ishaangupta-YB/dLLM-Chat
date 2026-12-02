@@ -56,7 +56,7 @@ import { useProjectVersions, type ProjectVersion } from "@/lib/code-agent/versio
 import { useChatStore } from "@/lib/store/chat-store";
 import type { ChatMessage, ToolCallRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { ApprovalCard } from "./approval-card-fallback";
+import { ApprovalCard } from "@/components/computer/approval-card";
 import { FileIconFor } from "./code-pane";
 
 export const CODE_COMPOSER_ID = "code-agent-input";
