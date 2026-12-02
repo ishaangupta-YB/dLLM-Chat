@@ -64,7 +64,11 @@ interface SandboxCall {
   headers: Record<string, string>;
 }
 
-async function mockSandbox(page: Page, status: Record<string, unknown> = { enabled: true, computerUse: true, running: 0, maxRunning: 6 }) {
+async function mockSandbox(
+  page: Page,
+  status: Record<string, unknown> = { enabled: true, computerUse: true, running: 0, maxRunning: 6 },
+  heartbeat: Record<string, unknown> = { status: 'ready', expiresAt: Date.now() + 300_000 },
+) {
   const calls: SandboxCall[] = [];
   await page.route('**/api/sandbox/*', async (route: Route) => {
     const req = route.request();
@@ -81,7 +85,7 @@ async function mockSandbox(page: Page, status: Record<string, unknown> = { enabl
       case 'status':
         return json(status);
       case 'heartbeat':
-        return json({ status: 'ready', expiresAt: Date.now() + 300_000 });
+        return json(heartbeat);
       case 'connect':
         return json({
           sandbox: { id: SBX, kind: 'desktop', token: TOKEN, status: 'ready', startedAt: Date.now(), streamUrl: '/__mock-vnc/interactive' },
@@ -131,9 +135,14 @@ async function shot(page: Page, name: string, locator?: ReturnType<Page['locator
   else await page.screenshot({ path });
 }
 
-async function startApp(page: Page, settings: Record<string, unknown> = {}, status?: Record<string, unknown>) {
+async function startApp(
+  page: Page,
+  settings: Record<string, unknown> = {},
+  status?: Record<string, unknown>,
+  heartbeat?: Record<string, unknown>,
+) {
   await installStreamStub(page);
-  const calls = await mockSandbox(page, status);
+  const calls = await mockSandbox(page, status, heartbeat);
   await openApp(page, seedState(settings));
   return calls;
 }
@@ -322,6 +331,16 @@ test.describe('Live session', () => {
     await expect(page.getByTestId('live-badge')).toHaveCount(0);
     await waitForIdle(page);
     await shot(page, 'live-card-ended', card);
+  });
+
+  test('a heartbeat that reports the sandbox killed ends the session with a toast', async ({ page }) => {
+    await startApp(page, { tools: { browser: true } }, undefined, { status: 'killed', message: 'Hit the 20 minute limit.' });
+    await queueChat(page, { steps: [...liveSteps(), ...finishSteps()] });
+    await sendMessage(page, 'Browse');
+    const card = lastAssistant(page).getByTestId('live-card');
+    await expect(card).toHaveAttribute('data-state', 'ended');
+    await expect(page.getByText('Hit the 20 minute limit.')).toBeVisible();
+    await expect(page.getByTestId('live-badge')).toHaveCount(0);
   });
 
   test('take over and hand back', async ({ page }) => {
