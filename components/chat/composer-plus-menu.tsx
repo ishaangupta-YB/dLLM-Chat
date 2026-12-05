@@ -2,7 +2,7 @@
 // The composer's + menu: files, tools and connectors, agent preset, dictation,
 // voice mode and code autocomplete. It keeps the footer down to a few
 // always-visible controls (Computer, model, response mode, send).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AudioLinesIcon, CodeXmlIcon, MicIcon, PaperclipIcon, PlusIcon } from "lucide-react";
 import { PromptInputButton } from "@/components/ai-elements/prompt-input";
 import { AgentSubmenu } from "@/components/integrations/preset-picker";
@@ -45,6 +45,12 @@ export function ComposerPlusMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Dialogs (voice mode, connectors) open once the menu has fully closed and
+  // given focus back, so the menu's focus return cannot fight the dialog's.
+  const afterClose = useRef<(() => void) | null>(null);
+  const openAfterClose = (fn: () => void) => () => {
+    afterClose.current = fn;
+  };
   const fim = useChatStore((s) => s.settings.fimEnabled);
   const setSettings = useChatStore((s) => s.setSettings);
 
@@ -73,13 +79,20 @@ export function ComposerPlusMenu({
           aria-labelledby={TRIGGER_ID}
           data-testid="composer-plus-menu"
           className="w-[min(17rem,calc(100vw-2rem))]"
+          onCloseAutoFocus={(e) => {
+            const run = afterClose.current;
+            if (!run) return;
+            afterClose.current = null;
+            e.preventDefault();
+            run();
+          }}
         >
           <DropdownMenuItem onSelect={onAttach} data-testid="attach-button" className="gap-2.5">
             <PaperclipIcon />
             <ItemText title="Add files" hint={`PDF, DOCX, text and code (up to ${MAX_ATTACHMENTS})`} />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <ToolsSubmenu disabled={busy} onManage={() => setSettingsOpen(true)} />
+          <ToolsSubmenu disabled={busy} onManage={openAfterClose(() => setSettingsOpen(true))} />
           <AgentSubmenu disabled={busy} />
           <DropdownMenuSeparator />
           {dictation.supported && (
@@ -89,7 +102,7 @@ export function ComposerPlusMenu({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            onSelect={voice.open}
+            onSelect={openAfterClose(voice.open)}
             disabled={busy || !voice.supported || !voice.ready}
             data-testid="voice-mode-button"
             aria-label="Voice mode (Mercury)"
