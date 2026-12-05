@@ -16,6 +16,9 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [x] Bring the research, report and `lib/kb` core (span model, chunker, BM25, grep, RRF, quote alignment; 35 tests) onto this branch
 - [x] Contracts: `lib/ai/types.ts` (ModelProvider, DecisionProvider), `lib/kb/contracts.ts` (KbStore, KbService, routes, agent events, budgets)
 - [x] `ChatMessage.kb` (run view) and `Conversation.kb` (scope) in `lib/types.ts`
+- [x] Dependencies installed once (coordinator): dexie, quickjs-emscripten-core + asyncify/sync wasm variants, @huggingface/transformers, @llamaindex/liteparse-wasm (OCRia), jszip, turndown, linkedom, readability, papaparse, comlink, fake-indexeddb
+- [x] CI workflow `.github/workflows/ci.yml` (lint, typecheck, unit, build, KB e2e)
+- [x] Live Mercury access in the cloud env (proxy-injected key; run with `INCEPTION_API_KEY=proxy-injected`)
 
 ## WS-A: provider layer + server routes (Phase 0 / 4 server half)
 - [ ] `lib/ai/providers/{mercury,cloudflare}.ts`, `lib/ai/registry.ts` (capabilities, prices, effort mapping), `lib/ai/model-client.ts` (primary + failover)
@@ -56,5 +59,6 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 ## Phase 8: integration, eval, hardening (coordinator)
 - [ ] Merge workstreams; full typecheck/lint/unit/e2e
 - [ ] Real-browser run: ingest real PDFs (incl. scanned) and ask questions end to end
-- [ ] Eval harness skeleton (`tests/eval`, record/replay), Mercury baseline script
+- [x] Eval harness pieces: `tests/eval/{types,score,replay}.ts` (10 tests), smoke set (12 items, 4 docs incl. injected HTML), QASPER dev-slice loader (`scripts/kb-eval/load-qasper.ts`)
+- [ ] Eval runner `scripts/kb-eval/run.ts` (needs WS-B/C/D) + Mercury baseline run before 2026-12-28
 - [ ] Code review + security review; docs (README env, ARCHITECTURE KB section)
