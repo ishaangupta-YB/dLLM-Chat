@@ -1,0 +1,143 @@
+{
+ "pageNum": 1,
+ "width": 612,
+ "height": 792,
+ "textItems": [
+  {
+   "text": "Annual Report 2025",
+   "x": 70.6153793334961,
+   "y": 49.499996185302734,
+   "width": 229.49996948242188,
+   "height": 29.69999885559082,
+   "fontName": "OCR",
+   "fontSize": 29.69999885559082,
+   "confidence": 0.9929999709129333,
+   "rotation": 0
+  },
+  {
+   "text": "Section 1: Operations review",
+   "x": 69.63461303710938,
+   "y": 97.0199966430664,
+   "width": 223.61537170410156,
+   "height": 19.799999237060547,
+   "fontName": "OCR",
+   "fontSize": 19.799999237060547,
+   "confidence": 0.9879999756813049,
+   "rotation": 0
+  },
+  {
+   "text": "Paragraph 1 on page 1 describes revenue of 100 thousand",
+   "x": 70.12499237060547,
+   "y": 129.1949920654297,
+   "width": 291.2884521484375,
+   "height": 14.84999942779541,
+   "fontName": "OCR",
+   "fontSize": 14.84999942779541,
+   "confidence": 0.9900000095367432,
+   "rotation": 0
+  },
+  {
+   "text": "dollars and the supply chain results for region A.",
+   "x": 70.12499237060547,
+   "y": 143.05499267578125,
+   "width": 237.3461456298828,
+   "height": 14.84999942779541,
+   "fontName": "OCR",
+   "fontSize": 14.84999942779541,
+   "confidence": 0.9810000061988831,
+   "rotation": 0
+  },
+  {
+   "text": "Paragraph 2 on page 1 describes revenue of 101 thousand",
+   "x": 70.09481048583984,
+   "y": 168.76795959472656,
+   "width": 291.34539794921875,
+   "height": 15.880060195922852,
+   "fontName": "OCR",
+   "fontSize": 14.841143608093262,
+   "confidence": 0.996999979019165,
+   "rotation": 0
+  },
+  {
+   "text": "dollars and the supply chain results for region B.",
+   "x": 70.8605728149414,
+   "y": 184.3874969482422,
+   "width": 234.89422607421875,
+   "height": 12.374999046325684,
+   "fontName": "OCR",
+   "fontSize": 12.374999046325684,
+   "confidence": 0.996999979019165,
+   "rotation": 0
+  },
+  {
+   "text": "Paragraph 3 on page 1 describes revenue of 102 thousand",
+   "x": 70.8605728149414,
+   "y": 210.1274871826172,
+   "width": 289.8172912597656,
+   "height": 12.374999046325684,
+   "fontName": "OCR",
+   "fontSize": 12.374999046325684,
+   "confidence": 0.9950000047683716,
+   "rotation": 0
+  },
+  {
+   "text": "dollars and the supply chain results for region C.",
+   "x": 70.12499237060547,
+   "y": 223.2449951171875,
+   "width": 238.32693481445312,
+   "height": 14.84999942779541,
+   "fontName": "OCR",
+   "fontSize": 14.84999942779541,
+   "confidence": 0.9879999756813049,
+   "rotation": 0
+  }
+ ],
+ "blocks": [
+  {
+   "kind": "heading",
+   "text": "Annual Report 2025",
+   "level": 1,
+   "bbox": {
+    "x": 70.6153793334961,
+    "y": 49.499996185302734,
+    "width": 229,
+    "height": 30.000003814697266
+   },
+   "textItemIndices": [
+    0
+   ]
+  },
+  {
+   "kind": "heading",
+   "text": "Section 1: Operations review",
+   "level": 2,
+   "bbox": {
+    "x": 69.63461303710938,
+    "y": 97.0199966430664,
+    "width": 224,
+    "height": 20
+   },
+   "textItemIndices": [
+    1
+   ]
+  },
+  {
+   "kind": "paragraph",
+   "text": "Paragraph 1 on page 1 describes revenue of 100 thousand dollars and the supply chain results for region A. Paragraph 2 on page 1 describes revenue of 101 thousand dollars and the supply chain results for region B. Paragraph 3 on page 1 describes revenue of 102 thousand dollars and the supply chain results for region C.",
+   "bbox": {
+    "x": 70.09481048583984,
+    "y": 129.1949920654297,
+    "width": 291.0301818847656,
+    "height": 109.05000305175781
+   },
+   "textItemIndices": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ]
+  }
+ ]
+}
