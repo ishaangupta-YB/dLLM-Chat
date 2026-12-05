@@ -6,6 +6,7 @@ import {
   installStreamStub,
   lastAssistant,
   openApp,
+  openComposerMenu,
   paceRealRequest,
   queueChat,
   sendMessage,
@@ -74,17 +75,22 @@ test.describe('voice mode', () => {
     await fakeSpeech(page, '');
     await openApp(page, buildState({ settings: { voiceAutoSpeak: false } }));
     const button = page.getByTestId('voice-mode-button');
+    const openVoice = async () => {
+      await openComposerMenu(page);
+      await button.click();
+    };
+    await openComposerMenu(page);
     await expect(button).toBeEnabled();
     await button.click();
     const overlay = page.getByTestId('voice-overlay');
     await expect(overlay).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(overlay).toHaveCount(0);
-    await button.click();
+    await openVoice();
     await expect(overlay).toBeVisible();
     await overlay.getByRole('button', { name: 'End voice mode' }).click();
     await expect(overlay).toHaveCount(0);
-    await button.click();
+    await openVoice();
     await overlay.getByRole('button', { name: 'Close voice mode' }).click();
     await expect(overlay).toHaveCount(0);
   });
@@ -94,6 +100,7 @@ test.describe('voice mode', () => {
     await installStreamStub(page);
     await openApp(page, buildState({ settings: { voiceAutoSpeak: false } }));
     await queueChat(page, textReply('Two plus two is four.', { delay: 20 }));
+    await openComposerMenu(page);
     await page.getByTestId('voice-mode-button').click();
     const overlay = page.getByTestId('voice-overlay');
     await expect(overlay).toContainText('Two plus two is four.');
@@ -117,9 +124,10 @@ test.describe('voice mode', () => {
       delete w.webkitSpeechRecognition;
     });
     await openApp(page);
+    const menu = await openComposerMenu(page);
     await expect(page.getByTestId('voice-mode-button')).toBeDisabled();
     // Dictation is hidden as well.
-    await expect(page.getByRole('button', { name: 'Dictate' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /Dictate/ })).toHaveCount(0);
   });
 });
 

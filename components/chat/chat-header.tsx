@@ -2,18 +2,15 @@
 
 import { useRef, type KeyboardEvent } from "react";
 import { Code2Icon, MessageSquareIcon, SquarePenIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CODE_AGENT_SETTINGS, getModel } from "@/lib/models";
 import { useChatStore } from "@/lib/store/chat-store";
 import type { AppMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { LiveBadge } from "@/components/computer/live-badge";
 import { AnimatedTitle } from "./animated-title";
-import { ModeIcon, MODE_COPY } from "./settings-controls";
 import { useStoreHydrated } from "./use-store-hydrated";
 import { focusComposer, switchAppMode } from "./utils";
 
@@ -22,14 +19,11 @@ export function ChatHeader() {
   const activeId = useChatStore((s) => s.activeId);
   const title = useChatStore((s) => (s.activeId ? s.conversations[s.activeId]?.title : undefined));
   const titleSource = useChatStore((s) => (s.activeId ? s.conversations[s.activeId]?.titleSource : undefined));
-  const model = useChatStore((s) => s.settings.model);
-  const mode = useChatStore((s) => s.settings.mode);
   const appMode = useChatStore((s) => s.settings.appMode);
   const streaming = useChatStore((s) => s.streaming !== null);
   const createConversation = useChatStore((s) => s.createConversation);
   const { isMobile, state } = useSidebar();
   const isCode = hydrated && appMode === "code";
-  const info = getModel(isCode ? CODE_AGENT_SETTINGS.model : model);
   const fallbackTitle = isCode ? "New project" : "New chat";
 
   return (
@@ -68,28 +62,6 @@ export function ChatHeader() {
 
       <div className="flex shrink-0 items-center gap-2">
         {hydrated && !isCode && <LiveBadge />}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge
-              variant="outline"
-              className="hidden h-7 gap-1.5 rounded-full border-border bg-background/60 px-2.5 font-medium text-foreground/80 lg:inline-flex"
-            >
-              <ModeIcon mode={mode} className={cn("size-3", mode === "diffusing" && "text-primary")} />
-              {info?.name ?? model}
-              {isCode ? (
-                <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">High</span>
-              ) : (
-                info?.badge && <span className="rounded-full bg-primary/15 px-1.5 text-[10px] text-primary">{info.badge}</span>
-              )}
-            </Badge>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" className="max-w-64">
-            {isCode
-              ? "Code mode always uses Mercury 3 with high reasoning for the best results."
-              : `${info?.description ?? ""} ${MODE_COPY[mode].label} mode.`}
-          </TooltipContent>
-        </Tooltip>
-
         <AppModeSwitch value={hydrated ? appMode : "chat"} />
 
         {(isMobile || state === "collapsed") && (

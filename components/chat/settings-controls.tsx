@@ -1,41 +1,13 @@
 "use client";
 
-import { memo, useState } from "react";
-import {
-  BrainIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CodeXmlIcon,
-  SlidersHorizontalIcon,
-  SparklesIcon,
-  WavesIcon,
-  ZapIcon,
-} from "lucide-react";
-import {
-  ModelSelector,
-  ModelSelectorContent,
-  ModelSelectorEmpty,
-  ModelSelectorGroup,
-  ModelSelectorInput,
-  ModelSelectorItem,
-  ModelSelectorList,
-  ModelSelectorTrigger,
-} from "@/components/ai-elements/model-selector";
-import {
-  PromptInputButton,
-  PromptInputSelect,
-  PromptInputSelectContent,
-  PromptInputSelectItem,
-  PromptInputSelectTrigger,
-} from "@/components/ai-elements/prompt-input";
-import { SelectValue } from "@/components/ui/select";
+import { memo } from "react";
+import { BrainIcon, ChevronDownIcon, CodeXmlIcon, WavesIcon, ZapIcon } from "lucide-react";
+import { PromptInputButton } from "@/components/ai-elements/prompt-input";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -69,59 +41,70 @@ export function ModeIcon({ mode, className }: { mode: ResponseMode | undefined; 
 
 /* ------------------------------------------------------------------ model */
 
+const MODEL_TRIGGER_ID = "composer-model-trigger";
+
+/** Model and reasoning effort in one compact menu (Claude-style "Model · Effort"). */
 export const ModelPicker = memo(function ModelPicker({ className }: { className?: string }) {
   const model = useChatStore((s) => s.settings.model);
+  const effort = useChatStore((s) => s.settings.reasoningEffort);
   const setSettings = useChatStore((s) => s.setSettings);
-  const [open, setOpen] = useState(false);
   const current = getModel(model);
+  const name = current?.name ?? model;
+  const effortLabel = REASONING_EFFORTS.find((e) => e.id === effort)?.label ?? effort;
 
   return (
-    <ModelSelector open={open} onOpenChange={setOpen}>
-      <ModelSelectorTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <PromptInputButton
+          id={MODEL_TRIGGER_ID}
           size="sm"
-          className={cn("gap-1.5 font-medium text-foreground/80", className)}
-          aria-label={`Model: ${current?.name ?? model}. Change model`}
+          className={cn("h-8 min-w-0 gap-1.5 px-2 font-medium text-foreground/85", className)}
+          aria-label={`Model: ${name}, ${effortLabel} reasoning. Change model`}
         >
-          <SparklesIcon className="size-4 text-primary" />
-          <span className="max-w-28 truncate">{current?.name ?? model}</span>
-          <ChevronDownIcon className="size-3.5 opacity-60" />
+          <span className="min-w-0 truncate">{name}</span>
+          <span className="hidden font-normal text-muted-foreground @[26rem]:inline">{effortLabel}</span>
+          <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
         </PromptInputButton>
-      </ModelSelectorTrigger>
-      <ModelSelectorContent title="Choose a model" className="sm:max-w-md">
-        <ModelSelectorInput placeholder="Search models…" />
-        <ModelSelectorList>
-          <ModelSelectorEmpty>No model found.</ModelSelectorEmpty>
-          <ModelSelectorGroup heading="Inception Mercury">
-            {CHAT_MODELS.map((m) => (
-              <ModelSelectorItem
-                key={m.id}
-                value={`${m.name} ${m.id}`}
-                onSelect={() => {
-                  if (isChatModelId(m.id)) setSettings({ model: m.id });
-                  setOpen(false);
-                }}
-                className="items-start gap-3 py-2.5"
-              >
-                <span className="brand-gradient-bg mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-primary-foreground">
-                  <SparklesIcon className="size-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        aria-labelledby={MODEL_TRIGGER_ID}
+        data-testid="model-menu"
+        className="w-[min(18rem,calc(100vw-2rem))]"
+      >
+        <DropdownMenuLabel className="text-muted-foreground text-xs">Model</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={model} onValueChange={(v) => isChatModelId(v) && setSettings({ model: v })}>
+          {CHAT_MODELS.map((m) => (
+            <DropdownMenuRadioItem key={m.id} value={m.id} className="items-start py-2">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex items-center gap-2 font-medium">
+                  {m.name}
+                  {m.badge && <Badge className="h-4 px-1.5 text-[10px] leading-none">{m.badge}</Badge>}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2 font-medium">
-                    {m.name}
-                    {m.badge && (
-                      <Badge className="h-4 px-1.5 text-[10px] leading-none">{m.badge}</Badge>
-                    )}
-                  </span>
-                  <span className="text-muted-foreground text-xs">{m.description}</span>
-                </span>
-                <CheckIcon className={cn("mt-1 size-4 text-primary", m.id === model ? "opacity-100" : "opacity-0")} />
-              </ModelSelectorItem>
-            ))}
-          </ModelSelectorGroup>
-        </ModelSelectorList>
-      </ModelSelectorContent>
-    </ModelSelector>
+                <span className="text-muted-foreground text-xs">{m.description}</span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="flex items-center gap-1.5 text-muted-foreground text-xs">
+          <BrainIcon className="size-3.5" /> Reasoning effort
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={effort}
+          onValueChange={(v) => isReasoningEffort(v) && setSettings({ reasoningEffort: v })}
+        >
+          {REASONING_EFFORTS.map((e) => (
+            <DropdownMenuRadioItem key={e.id} value={e.id}>
+              <span className="font-medium">{e.label}</span>
+              <span className="ml-auto text-muted-foreground text-xs">{e.hint}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 });
 
@@ -171,40 +154,6 @@ export const ResponseModeToggle = memo(function ResponseModeToggle({ className }
   );
 });
 
-/* ----------------------------------------------------------------- effort */
-
-export const EffortSelect = memo(function EffortSelect({ className }: { className?: string }) {
-  const effort = useChatStore((s) => s.settings.reasoningEffort);
-  const setSettings = useChatStore((s) => s.setSettings);
-  return (
-    <PromptInputSelect
-      value={effort}
-      onValueChange={(v) => isReasoningEffort(v) && setSettings({ reasoningEffort: v })}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PromptInputSelectTrigger
-            aria-label="Reasoning effort"
-            className={cn("h-8 gap-1.5 px-2 text-xs font-medium", className)}
-          >
-            <BrainIcon className="size-3.5 text-muted-foreground" />
-            <SelectValue>{REASONING_EFFORTS.find((e) => e.id === effort)?.label ?? effort}</SelectValue>
-          </PromptInputSelectTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top">Reasoning effort</TooltipContent>
-      </Tooltip>
-      <PromptInputSelectContent position="popper" align="start" side="top">
-        {REASONING_EFFORTS.map((e) => (
-          <PromptInputSelectItem key={e.id} value={e.id} textValue={e.label}>
-            <span className="font-medium">{e.label}</span>
-            <span className="ml-1 text-muted-foreground text-xs">{e.hint}</span>
-          </PromptInputSelectItem>
-        ))}
-      </PromptInputSelectContent>
-    </PromptInputSelect>
-  );
-});
-
 /* -------------------------------------------------------------------- FIM */
 
 export const FimToggle = memo(function FimToggle({ className }: { className?: string }) {
@@ -235,99 +184,3 @@ export const FimToggle = memo(function FimToggle({ className }: { className?: st
     </Tooltip>
   );
 });
-
-/* ---------------------------------------------------------- settings menu */
-
-export function SettingsMenu({
-  id,
-  className,
-  align = "end",
-  side = "bottom",
-  variant = "ghost",
-}: {
-  /** Stable trigger id: Radix's useId-based id can mismatch on hydration in Next dev. */
-  id: string;
-  className?: string;
-  align?: "start" | "end" | "center";
-  side?: "top" | "bottom";
-  variant?: "ghost" | "outline";
-}) {
-  const settings = useChatStore((s) => s.settings);
-  const setSettings = useChatStore((s) => s.setSettings);
-
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button id={id} variant={variant} size="icon-sm" className={className} aria-label="Chat settings">
-              <SlidersHorizontalIcon className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side={side === "top" ? "top" : "bottom"}>Settings</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align={align} side={side} className="w-72" aria-labelledby={id}>
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Model</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={settings.model}
-          onValueChange={(v) => isChatModelId(v) && setSettings({ model: v })}
-        >
-          {CHAT_MODELS.map((m) => (
-            <DropdownMenuRadioItem key={m.id} value={m.id} className="items-start">
-              <span className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-2 font-medium">
-                  {m.name}
-                  {m.badge && <Badge className="h-4 px-1.5 text-[10px] leading-none">{m.badge}</Badge>}
-                </span>
-                <span className="text-muted-foreground text-xs">{m.description}</span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Response mode</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={settings.mode}
-          onValueChange={(v) => setSettings({ mode: v === "diffusing" ? "diffusing" : "streaming" })}
-        >
-          {(["streaming", "diffusing"] as const).map((m) => (
-            <DropdownMenuRadioItem key={m} value={m} className="items-start">
-              <span className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <ModeIcon mode={m} />
-                  {MODE_COPY[m].label}
-                </span>
-                <span className="text-muted-foreground text-xs">{MODE_COPY[m].hint}</span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Reasoning effort</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={settings.reasoningEffort}
-          onValueChange={(v) => isReasoningEffort(v) && setSettings({ reasoningEffort: v })}
-        >
-          {REASONING_EFFORTS.map((e) => (
-            <DropdownMenuRadioItem key={e.id} value={e.id}>
-              <span className="font-medium">{e.label}</span>
-              <span className="ml-auto text-muted-foreground text-xs">{e.hint}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={settings.fimEnabled}
-          onCheckedChange={(v) => setSettings({ fimEnabled: v === true })}
-          onSelect={(e) => e.preventDefault()}
-        >
-          <span className="flex flex-col gap-0.5">
-            <span className="font-medium">Code autocomplete (FIM)</span>
-            <span className="text-muted-foreground text-xs">Ghost-text suggestions in code blocks</span>
-          </span>
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}

@@ -2,7 +2,7 @@
 // The microphone is a synthetic stream: a tone for ~700 ms, then silence, so
 // MediaRecorder records a real clip and the silence detector ends the turn.
 import { expect, test, type Page } from '@playwright/test';
-import { activeConversation, buildState, installStreamStub, openApp, queueChat, textReply } from './fixtures';
+import { activeConversation, buildState, installStreamStub, openApp, openComposerMenu, queueChat, textReply } from './fixtures';
 
 /** 0.15 s of silent 8 kHz mono WAV. */
 function silentWav(): Buffer {
@@ -103,6 +103,7 @@ test.describe('ElevenLabs voice engine (mocked API)', () => {
     await openApp(page, stateWith({ voiceEngine: 'elevenlabs', voiceAutoSpeak: true }));
     await queueChat(page, textReply('Two plus two is four. Anything else?', { delay: 10 }));
 
+    await openComposerMenu(page);
     await page.getByTestId('voice-mode-button').click();
     const overlay = page.getByTestId('voice-overlay');
     await expect(overlay.getByTestId('voice-engine-label')).toHaveText('Mercury 3 · ElevenLabs');
@@ -131,6 +132,7 @@ test.describe('ElevenLabs voice engine (mocked API)', () => {
     await fakeMicAndSpeech(page);
     await seedKey(page, 'sk_bad');
     await openApp(page, stateWith({ voiceEngine: 'elevenlabs' }));
+    await openComposerMenu(page);
     await page.getByTestId('voice-mode-button').click();
     const overlay = page.getByTestId('voice-overlay');
     await expect(overlay.getByTestId('voice-engine-label')).toHaveText('Mercury 3 · ElevenLabs');
@@ -144,6 +146,7 @@ test.describe('ElevenLabs voice engine (mocked API)', () => {
   test('without a key, ElevenLabs falls back to browser voice', async ({ page }) => {
     await fakeMicAndSpeech(page);
     await openApp(page, stateWith({ voiceEngine: 'elevenlabs' }));
+    await openComposerMenu(page);
     await page.getByTestId('voice-mode-button').click();
     const overlay = page.getByTestId('voice-overlay');
     await expect(overlay.getByTestId('voice-engine-label')).toHaveText('Mercury 3 · browser voice');

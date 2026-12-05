@@ -5,6 +5,7 @@ import {
   installStreamStub,
   lastAssistant,
   openApp,
+  openComposerSubmenu,
   paceRealRequest,
   queueChat,
   sendMessage,
@@ -62,9 +63,9 @@ test.describe('agent tools (real API)', () => {
 
   test('clinic preset books an appointment', async ({ page }) => {
     await openApp(page, withTools());
-    await page.locator('#composer-preset-trigger').click();
-    await page.getByTestId('preset-menu').locator('[data-preset="clinic"]').click();
-    await expect(page.locator('#composer-preset-trigger')).toContainText('Clinic support');
+    const presets = await openComposerSubmenu(page, 'composer-preset-trigger', 'preset-menu');
+    await presets.locator('[data-preset="clinic"]').click();
+    await expect(page.locator('#composer-preset-chip')).toContainText('Clinic support');
     await paceRealRequest(page);
     await sendMessage(
       page,
@@ -85,7 +86,7 @@ test.describe('agent tools (real API)', () => {
 
   test('SQL preset answers a count question', async ({ page }) => {
     await openApp(page, withTools({ agentPreset: 'sql' }));
-    await expect(page.locator('#composer-preset-trigger')).toContainText('SQL analyst');
+    await expect(page.locator('#composer-preset-chip')).toContainText('SQL analyst');
     await paceRealRequest(page);
     await sendMessage(page, 'How many orders are pending?');
     await expect(lastAssistant(page).locator('[data-tool-name="run_sql_query"]').first()).toBeVisible({ timeout: 60_000 });
@@ -100,16 +101,15 @@ test.describe('tools menu and settings (no model calls)', () => {
     await openApp(page, withTools());
     await queueChat(page, textReply('ok'), textReply('ok'));
 
-    await page.locator('#composer-tools-trigger').click();
-    const menu = page.getByTestId('tools-menu');
-    await menu.getByRole('switch', { name: 'Web search' }).click();
+    let menu = await openComposerSubmenu(page, 'composer-tools-trigger', 'tools-menu');
+    await menu.getByRole('menuitemcheckbox', { name: /^Web search/ }).click();
     await page.keyboard.press('Escape');
     await sendMessage(page, 'first');
     await waitForIdle(page);
 
-    await page.locator('#composer-tools-trigger').click();
-    await menu.getByRole('switch', { name: 'Enable tools' }).click();
-    await expect(menu.getByRole('switch', { name: 'DeepWiki' })).toBeDisabled();
+    menu = await openComposerSubmenu(page, 'composer-tools-trigger', 'tools-menu');
+    await menu.getByRole('menuitemcheckbox', { name: /^Enable tools/ }).click();
+    await expect(menu.getByRole('menuitemcheckbox', { name: /^DeepWiki/ })).toBeDisabled();
     await page.keyboard.press('Escape');
     await sendMessage(page, 'second');
     await waitForIdle(page);
@@ -122,8 +122,8 @@ test.describe('tools menu and settings (no model calls)', () => {
 
   test('settings: custom MCP server SSRF error, add and remove', async ({ page, request, baseURL }) => {
     await openApp(page, withTools());
-    await page.locator('#composer-tools-trigger').click();
-    await page.getByRole('button', { name: 'Manage connectors' }).click();
+    const tools = await openComposerSubmenu(page, 'composer-tools-trigger', 'tools-menu');
+    await tools.getByRole('menuitem', { name: 'Manage connectors' }).click();
     const dialog = page.getByTestId('settings-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('tab', { name: /Tools/ })).toHaveAttribute('data-state', 'active');

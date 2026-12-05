@@ -1,7 +1,7 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent } from "react";
-import { PaperclipIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent } from "react";
+import { SquareIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   PromptInput,
@@ -15,27 +15,22 @@ import {
   usePromptInputController,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
-import { SpeechInput } from "@/components/ai-elements/speech-input";
 import { AttachmentChip } from "@/components/attachments/attachment-chip";
 import { FileDropOverlay } from "@/components/attachments/file-drop-overlay";
 import { useAttachmentDraft } from "@/components/attachments/use-attachment-draft";
-import { AgentPresetPicker } from "@/components/integrations/preset-picker";
-import { ToolsMenu } from "@/components/integrations/tools-menu";
+import { PresetChip } from "@/components/integrations/preset-picker";
 import { ComputerPill } from "@/components/computer/computer-pill";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { VoiceModeButton } from "@/components/voice/voice-mode-button";
-import { MAX_ATTACHMENTS } from "@/lib/attachments/extract";
+import { useVoiceModeSupport, VoiceOverlay } from "@/components/voice/voice-mode-button";
 import { useChatController } from "@/lib/chat/use-chat-controller";
 import { useChatStore } from "@/lib/store/chat-store";
 import { setPersistErrorHandler } from "@/lib/store/persist-storage";
+import { createRecognizer, isRecognitionSupported, type Recognizer } from "@/lib/voice/recognition";
 import { cn } from "@/lib/utils";
-import { EffortSelect, ModelPicker, ResponseModeToggle, SettingsMenu } from "./settings-controls";
+import { ComposerPlusMenu } from "./composer-plus-menu";
+import { ModelPicker, ResponseModeToggle } from "./settings-controls";
 import { COMPOSER_INPUT_ID, focusComposer } from "./utils";
 
 const noopSubscribe = () => () => {};
-const speechSupported = () =>
-  typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
 
 /** File picker filter: the types extract.ts can read. Paste and drop accept anything and explain rejections. */
 const ACCEPT = [
@@ -61,6 +56,35 @@ function useStorageErrorToast() {
       );
     });
   }, []);
+}
+
+/** One-utterance dictation into the composer (Web Speech API), started from the + menu. */
+function useDictation(onText: (text: string) => void) {
+  const supported = useSyncExternalStore(noopSubscribe, isRecognitionSupported, () => false);
+  const [state, setState] = useState({ listening: false, interim: "" });
+  const recRef = useRef<Recognizer | null>(null);
+  const onTextRef = useRef(onText);
+  useEffect(() => {
+    onTextRef.current = onText;
+  }, [onText]);
+  useEffect(() => () => recRef.current?.abort(), []);
+
+  const start = useCallback(() => {
+    recRef.current ??= createRecognizer({
+      onStart: () => setState({ listening: true, interim: "" }),
+      onInterim: (interim) => setState({ listening: true, interim }),
+      onEnd: (text, error) => {
+        setState({ listening: false, interim: "" });
+        if (text) onTextRef.current(text);
+        else if (error) toast.error(error.message);
+      },
+    });
+    if (recRef.current.start()) setState({ listening: true, interim: "" });
+    else toast.error("Couldn't start dictation.");
+  }, []);
+  const stop = useCallback(() => recRef.current?.stop(), []);
+
+  return { supported, ...state, start, stop };
 }
 
 export function Composer() {
@@ -118,6 +142,18 @@ function ComposerForm() {
     },
     [textInput],
   );
+  const dictation = useDictation(onDictation);
+  const voice = useVoiceModeSupport();
+  const [voiceOpen, setVoiceOpen] = useState(false);
+
+  const openFilePicker = useCallback(() => {
+    const el = fileInputRef.current;
+    if (!el) return;
+    el.accept = ACCEPT;
+    el.click();
+    // The window regains focus when the picker closes (picked or cancelled).
+    window.addEventListener("focus", () => setTimeout(() => el.removeAttribute("accept"), 500), { once: true });
+  }, []);
 
   const onPaste = useCallback(
     (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -205,92 +241,47 @@ function ComposerForm() {
           />
         </PromptInputBody>
         <PromptInputFooter className="gap-2 px-2 pb-2">
-          <PromptInputTools className="min-w-0 flex-1 gap-0.5 overflow-x-auto no-scrollbar">
-            <AttachButton
-              onClick={() => {
-                const el = fileInputRef.current;
-                if (!el) return;
-                el.accept = ACCEPT;
-                el.click();
-                // The window regains focus when the picker closes (picked or cancelled).
-                window.addEventListener("focus", () => setTimeout(() => el.removeAttribute("accept"), 500), {
-                  once: true,
-                });
-              }}
+          <PromptInputTools className="min-w-0 flex-1 gap-1">
+            <ComposerPlusMenu
+              busy={streaming}
+              onAttach={openFilePicker}
+              dictation={dictation}
+              voice={{ ...voice, open: () => setVoiceOpen(true) }}
             />
-            <ToolsMenu disabled={streaming} />
             <ComputerPill disabled={streaming} />
-            <AgentPresetPicker disabled={streaming} />
-            <Dictation onText={onDictation} />
-            <VoiceModeButton disabled={streaming} />
-            <span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border @md:block" />
-            <ModelPicker className="hidden shrink-0 @md:flex" />
-            <ResponseModeToggle className="ml-0.5 hidden shrink-0 @md:inline-flex" />
-            <EffortSelect className="@3xl:flex hidden shrink-0" />
-            {/* Overflow: model, mode, effort and FIM autocomplete live here (always on narrow widths). */}
-            <SettingsMenu
-              id="composer-settings-trigger"
-              side="top"
-              align="start"
-              className="shrink-0 text-muted-foreground"
-            />
-          </PromptInputTools>
-          <PromptInputSubmit
-            status={streaming ? "streaming" : "ready"}
-            onStop={stop}
-            disabled={!streaming && !canSend}
-            aria-label={streaming ? "Stop generating" : "Send message"}
-            title={!streaming && draft.extracting ? "Waiting for files to finish reading…" : undefined}
-            className={cn(
-              "size-9 shrink-0 rounded-xl transition-all duration-200",
-              !streaming && canSend && "brand-gradient-bg text-white shadow-md hover:opacity-90",
+            <PresetChip disabled={streaming} />
+            {dictation.listening && (
+              <button
+                type="button"
+                onClick={dictation.stop}
+                aria-label="Stop dictation"
+                data-testid="dictation-pill"
+                className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 font-medium text-destructive text-xs outline-none transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-destructive" />
+                <span className="min-w-0 max-w-40 truncate">{dictation.interim || "Listening…"}</span>
+                <SquareIcon className="size-3 shrink-0 fill-current" />
+              </button>
             )}
-          />
+          </PromptInputTools>
+          <div className="flex min-w-0 shrink-0 items-center gap-1">
+            <ModelPicker className="max-w-[9.5rem] @[26rem]:max-w-[13rem]" />
+            <ResponseModeToggle className="shrink-0" />
+            <PromptInputSubmit
+              status={streaming ? "streaming" : "ready"}
+              onStop={stop}
+              disabled={!streaming && !canSend}
+              aria-label={streaming ? "Stop generating" : "Send message"}
+              title={!streaming && draft.extracting ? "Waiting for files to finish reading…" : undefined}
+              className={cn(
+                "ml-0.5 size-9 shrink-0 rounded-xl transition-all duration-200",
+                !streaming && canSend && "brand-gradient-bg text-white shadow-md hover:opacity-90",
+              )}
+            />
+          </div>
         </PromptInputFooter>
       </PromptInput>
+      {voice.supported && <VoiceOverlay open={voiceOpen} onOpenChange={setVoiceOpen} />}
     </>
   );
 }
-
-const AttachButton = memo(function AttachButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onClick}
-          aria-label="Attach files"
-          data-testid="attach-button"
-          className="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-        >
-          <PaperclipIcon className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-64">
-        Attach files (text, code, PDF, DOCX; up to {MAX_ATTACHMENTS}). You can also drop or paste them.
-      </TooltipContent>
-    </Tooltip>
-  );
-});
-
-const Dictation = memo(function Dictation({ onText }: { onText: (t: string) => void }) {
-  const supported = useSyncExternalStore(noopSubscribe, speechSupported, () => false);
-  if (!supported) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0">
-          <SpeechInput
-            onTranscriptionChange={onText}
-            size="icon-sm"
-            aria-label="Dictate"
-            className="size-8 [&:not(.bg-destructive)]:bg-transparent [&:not(.bg-destructive)]:text-muted-foreground [&:not(.bg-destructive)]:hover:bg-accent [&:not(.bg-destructive)]:hover:text-foreground"
-          />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top">Dictate</TooltipContent>
-    </Tooltip>
-  );
-});

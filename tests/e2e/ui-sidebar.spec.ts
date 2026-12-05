@@ -8,6 +8,7 @@ import {
   installStreamStub,
   lastAssistant,
   openApp,
+  openComposerMenu,
   queueChat,
   readStore,
   sendMessage,
@@ -63,14 +64,16 @@ test.describe('persistence', () => {
     await expect(page.getByText('bravo answer')).toBeVisible();
 
     // Change every setting through the UI.
+    // Model and reasoning effort share one menu.
     await page.getByRole('button', { name: /^Model: Mercury 3/ }).click();
-    await page.getByRole('option', { name: /Mercury 2\.5/ }).click();
+    await page.getByRole('menuitemradio', { name: /Mercury 2\.5/ }).click();
     await expect(page.getByRole('button', { name: /^Model: Mercury 2\.5/ })).toBeVisible();
     await page.getByRole('radio', { name: 'Diffusion' }).click();
-    await page.getByRole('combobox', { name: 'Reasoning effort' }).click();
-    await page.getByRole('option', { name: /High/ }).click();
-    // FIM autocomplete lives in the composer's settings menu.
-    await page.getByRole('button', { name: 'Chat settings' }).click();
+    await page.getByRole('button', { name: /^Model: Mercury 2\.5/ }).click();
+    await page.getByRole('menuitemradio', { name: /^High/ }).click();
+    await expect(page.getByRole('button', { name: /^Model: Mercury 2\.5, High reasoning/ })).toBeVisible();
+    // FIM autocomplete lives in the composer's + menu.
+    await openComposerMenu(page);
     const fim = page.getByRole('menuitemcheckbox', { name: /Code autocomplete \(FIM\)/ });
     await expect(fim).toHaveAttribute('aria-checked', 'true');
     await fim.click();
@@ -96,8 +99,8 @@ test.describe('persistence', () => {
     await expect(lastAssistant(page)).toContainText('Persisted reply.');
     await expect(page.getByRole('button', { name: /^Model: Mercury 2\.5/ })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Diffusion' })).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByRole('combobox', { name: 'Reasoning effort' })).toContainText('High');
-    await page.getByRole('button', { name: 'Chat settings' }).click();
+    await expect(page.getByRole('button', { name: /^Model: Mercury 2\.5, High reasoning/ })).toBeVisible();
+    await openComposerMenu(page);
     await expect(page.getByRole('menuitemcheckbox', { name: /Code autocomplete \(FIM\)/ })).toHaveAttribute(
       'aria-checked',
       'false',

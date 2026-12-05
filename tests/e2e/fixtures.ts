@@ -205,6 +205,23 @@ export async function waitForApp(page: Page) {
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
 }
 
+/** Open the composer's + menu (files, tools, agent, dictation, voice, FIM). */
+export async function openComposerMenu(page: Page) {
+  const menu = page.getByTestId('composer-plus-menu');
+  if (!(await menu.isVisible())) await page.getByTestId('composer-plus').click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Open a submenu of the + menu by its trigger id (composer-tools-trigger, composer-preset-trigger). */
+export async function openComposerSubmenu(page: Page, triggerId: string, testId: string) {
+  await openComposerMenu(page);
+  await page.locator(`#${triggerId}`).click();
+  const sub = page.getByTestId(testId);
+  await expect(sub).toBeVisible();
+  return sub;
+}
+
 export async function sendMessage(page: Page, text: string) {
   const input = page.locator('#composer-input');
   await input.fill(text);

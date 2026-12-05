@@ -6,6 +6,7 @@ import {
   installStreamStub,
   lastAssistant,
   openApp,
+  openComposerMenu,
   queueChat,
   readStore,
   sendMessage,
@@ -299,8 +300,8 @@ test.describe('FIM autocomplete', () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('code-canvas-fim-status').first()).toContainText('Autocomplete off');
-    // The composer settings menu mirrors the setting.
-    await page.getByRole('button', { name: 'Chat settings' }).click();
+    // The composer's + menu mirrors the setting.
+    await openComposerMenu(page);
     await expect(page.getByRole('menuitemcheckbox', { name: /Code autocomplete \(FIM\)/ })).toHaveAttribute(
       'aria-checked',
       'false',
