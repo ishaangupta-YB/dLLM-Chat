@@ -1,21 +1,17 @@
 import 'server-only';
 
-// Thin server-side client for the Inception (Mercury) API.
+// Thin server-side transport for the Inception (Mercury) API. Request
+// building and SSE parsing live in lib/ai/providers/mercury.ts.
 // The API key never leaves this module: it is read from the environment at
 // call time and only ever placed in the outbound Authorization header.
 
+import { UpstreamError, extractErrorMessage } from '@/lib/ai/errors';
+
 const DEFAULT_BASE_URL = 'https://api.inceptionlabs.ai/v1';
 
-export class UpstreamError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-    public code: string = 'upstream_error',
-  ) {
-    super(message);
-    this.name = 'UpstreamError';
-  }
-}
+// One error class for every provider (lib/ai/errors.ts); re-exported here so
+// existing `import { UpstreamError } from '@/lib/server/inception'` keeps working.
+export { UpstreamError };
 
 function apiKey(): string {
   // INCEPTION_API_KEY is the name the Inception docs use; DLLM_API_KEY is
@@ -41,18 +37,7 @@ function baseUrl(): string {
  * pydantic validation objects ({ msg, loc, ... }). Collapse both to text.
  */
 export function extractUpstreamMessage(body: unknown, fallback: string): string {
-  if (!body || typeof body !== 'object') return fallback;
-  const b = body as Record<string, unknown>;
-  const err = (b.error ?? b) as Record<string, unknown>;
-  const msg = err.message ?? err.detail;
-  if (typeof msg === 'string' && msg.trim()) return msg;
-  if (Array.isArray(msg)) {
-    const parts = msg
-      .map((m) => (m && typeof m === 'object' ? String((m as { msg?: unknown }).msg ?? '') : String(m)))
-      .filter(Boolean);
-    if (parts.length) return parts.join('; ');
-  }
-  return fallback;
+  return extractErrorMessage(body, fallback);
 }
 
 function friendlyStatusMessage(status: number): string {
