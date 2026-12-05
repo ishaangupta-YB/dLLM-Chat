@@ -18,7 +18,8 @@ export const PRELUDE = String.raw`
   var SEED = G.__rlm_seed >>> 0;
   delete G.__rlm_host;
   delete G.__rlm_seed;
-  var JP = JSON.parse, JS = JSON.stringify, OF = Object.freeze, ODP = Object.defineProperty, AIA = Array.isArray;
+  var JP = JSON.parse, JS = JSON.stringify, OF = Object.freeze, ODP = Object.defineProperty, AIA = Array.isArray, PX = G.Proxy;
+  var INDEX = /^(?:0|[1-9][0-9]*)$/;
   var OUT_CAP = 200000;
   var out = [], outLen = 0, clipped = false;
   var SUBMIT = OF({ __rlm_submit: true, toString: function () { return 'submitted'; } });
@@ -57,7 +58,13 @@ export const PRELUDE = String.raw`
     return v;
   }
   function bindHandle(meta) {
-    var h = new Handle(meta);
+    // Index access ($hits_3[0]) works like an array: fetched host-side on demand.
+    var h = new PX(new Handle(meta), {
+      get: function (t, k) {
+        if (typeof k === 'string' && INDEX.test(k)) { var i = +k; return i < t.length ? t.at(i) : undefined; }
+        return t[k];
+      },
+    });
     try { ODP(G, '$' + meta.id, { value: h, writable: true, configurable: true, enumerable: false }); } catch (e) {}
     return h;
   }

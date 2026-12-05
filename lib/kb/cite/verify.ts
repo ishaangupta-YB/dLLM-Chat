@@ -15,6 +15,9 @@ import { normalizeQuote } from './normalize';
 
 export const SUPPORT_THRESHOLD = 0.7;
 
+/** "The documents do not say …": a statement about the search, which needs no citation. */
+export const NOT_FOUND_RE = /\b(not (?:found|stated|mentioned|contain|include|say)|no (?:information|mention|evidence)|could ?n[o']t find|cannot find|does ?n[o']t (?:say|mention|state|contain)|unable to find)\b/i;
+
 export interface ClaimCheck {
   text: string;
   start: number;
@@ -50,6 +53,7 @@ const better = (a: Verdict, b: Verdict) => (RANK.indexOf(a) <= RANK.indexOf(b) ?
 export function isClaim(sentence: string): boolean {
   const s = sentence.replace(TOKEN_RE, '').replace(/^[-*>#\d.)\s]+/, '').trim();
   if (!s) return false;
+  if (NOT_FOUND_RE.test(s) && !tokensIn(sentence).length) return false;
   if (/:$/.test(s) && s.split(/\s+/).length <= 8) return false;
   if (/^(based on|according to|here (?:is|are)|in summary|to summari[sz]e|overall|from the documents|i found|let me know|hope this helps)\b[^.]*[:.,]?$/i.test(s) && s.split(/\s+/).length <= 8) return false;
   const words = s.split(/\s+/).filter((w) => /\p{L}|\d/u.test(w));

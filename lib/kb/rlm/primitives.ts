@@ -43,6 +43,8 @@ export const GUARD_MIN_CHARS = 20_000;
 /** Batching (rlm-ig ask_batch / ask_batch_chars). */
 export const BATCH_ITEMS = 16;
 export const BATCH_CHARS = 24_000;
+/** Characters searched on each side of a cited span for its quote. */
+const CITE_WINDOW = 1500;
 const READ_CAP = 8_000;
 const READ_MAX = 20_000;
 const CITE_MAX = 1_500;
@@ -725,21 +727,31 @@ export class Primitives {
     if (!target) return { ok: false, error: 'cite() takes a hit or span, optionally with {quote}, or (docId, start, end)' };
     this.checkDocs([target.docId]);
     if (target.end <= target.start) return { ok: false, error: 'empty span' };
-    let text: string;
-    try {
-      text = await this.deps.service.slice(target);
-    } catch {
+    const canon = (await this.deps.service.canon(target.docId).catch(() => undefined))?.text;
+    if (canon == null || target.start < 0 || target.end > canon.length) {
       return { ok: false, error: `span ${target.docId}[${target.start}, ${target.end}) is outside the document` };
     }
+    let text = canon.slice(target.start, target.end);
     let tier: 'exact' | 'normalized' | 'fuzzy' = 'exact';
+    // A hit's text can be wider than its span (grep context): quotes and
+    // uncited hits are located in the canonical text around the span.
+    const from = Math.max(0, target.start - CITE_WINDOW);
+    const win = canon.slice(from, Math.min(canon.length, target.end + CITE_WINDOW));
     if (quote && quote.trim()) {
-      const al = alignQuote(text, quote);
+      const al = alignQuote(win, quote, { hint: target.start - from });
       if (al.tier === 'none') {
         return { ok: false, error: `the quote was not found in that passage${al.reason ? ` (${al.reason})` : ''}. Copy the exact words from the hit's text.` };
       }
-      target = { docId: target.docId, start: target.start + al.start, end: target.start + al.end };
-      text = text.slice(al.start, al.end);
+      target = { docId: target.docId, start: from + al.start, end: from + al.end };
+      text = win.slice(al.start, al.end);
       tier = al.tier;
+    } else if (span.success && typeof (x as { text?: unknown }).text === 'string') {
+      const shown = ((x as { text: string }).text).replace(/…$/, '');
+      const at = shown.length > text.length ? win.indexOf(shown) : -1;
+      if (at >= 0) {
+        target = { docId: target.docId, start: from + at, end: from + at + shown.length };
+        text = shown;
+      }
     }
     if (text.length > CITE_MAX) {
       return { ok: false, error: `that passage is ${text.length} characters, too long to cite. Pass {quote: "..."} with the exact sentence(s) that support the claim.` };
@@ -762,11 +774,24 @@ export class Primitives {
   }
 
   /** Safe mode: give every hit a citation token the model can use in kb_submit. */
-  autoCite(hits: readonly { docId: string; start: number; end: number; text: string; docName?: string }[]): string[] {
-    return hits.map((h) => {
-      const quote = h.text.length > CITE_MAX ? h.text.slice(0, CITE_MAX) : h.text;
-      return `[${this.deps.registry.issue({ docId: h.docId, docName: h.docName ?? this.docName(h.docId), start: h.start, end: h.start + quote.length, quote, locator: {}, tier: 'exact', agent: this.deps.agentId, turn: this.turn }).token}]`;
-    });
+  async autoCite(hits: readonly { docId: string; start: number; end: number; text: string; docName?: string }[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const h of hits) {
+      const canon = (await this.deps.service.canon(h.docId).catch(() => undefined))?.text ?? '';
+      const from = Math.max(0, h.start - CITE_WINDOW);
+      const shown = h.text.replace(/…$/, '');
+      const rel = canon.slice(from, h.end + CITE_WINDOW).indexOf(shown);
+      let start = rel >= 0 ? from + rel : h.start;
+      let quote = rel >= 0 ? shown : canon.slice(h.start, h.end);
+      if (quote.length > CITE_MAX) {
+        // Keep the part around the matched span.
+        const off = Math.max(0, Math.min(quote.length - CITE_MAX, h.start - start - 200));
+        start += off;
+        quote = quote.slice(off, off + CITE_MAX);
+      }
+      out.push(`[${this.deps.registry.issue({ docId: h.docId, docName: h.docName ?? this.docName(h.docId), start, end: start + quote.length, quote, locator: {}, tier: 'exact', agent: this.deps.agentId, turn: this.turn }).token}]`);
+    }
+    return out;
   }
 }
 

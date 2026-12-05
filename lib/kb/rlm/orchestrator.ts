@@ -35,6 +35,7 @@ import { validateJson, type JsonSchema } from './schema';
 import { clipMiddle, extractCode, looksRunaway } from './text';
 import type { CellResult, HostReply, RlmVm, VmFactory } from './vm';
 import { tokensIn } from '../cite/registry';
+import { NOT_FOUND_RE as NOT_FOUND } from '../cite/verify';
 
 export interface OrchestratorDeps {
   runId: string;
@@ -103,7 +104,6 @@ interface AgentSpec {
   hooks?: RootHooks;
 }
 
-const NOT_FOUND = /\b(not (?:found|stated|mentioned|contain|include|say)|no (?:information|mention|evidence)|could ?n[o']t find|cannot find|does ?n[o']t (?:say|mention|state|contain)|unable to find)\b/i;
 
 /** Validate a root submit() value. */
 export function validateRootSubmission(value: unknown, registry: CitationRegistry): { ok: true; value: RootSubmission } | { ok: false; problems: string[]; salvage: RootSubmission } {
@@ -330,7 +330,7 @@ export class RlmOrchestrator {
       if (final) return;
       final = true;
       forced = reason;
-      appendToLast(text);
+      if (text) appendToLast(text);
     };
     const bestPartial = (stoppedBy: StopReason): AgentResult => {
       if (!root) return finish({ status: 'failed', value: null, stoppedBy, error: `did not submit an answer (${stoppedBy})` });
@@ -519,9 +519,10 @@ export class RlmOrchestrator {
           sig = earlier.signature;
           bodyText = earlier.observation;
           d.emit({ t: 'cell', id: cellId, parentId: turnSpan, turn: turnsCounted, code, stdout: 'identical to an earlier turn: served from cache', status: 'done', ms: 0 });
-          if (actions.codeRepeats >= 2) {
+          if (actions.codeRepeats >= 2 && !final) {
             flagCount++;
-            forceFinal('stuck:repeat', P.stuckFinal('the same code was sent three times'));
+            forceFinal('stuck:repeat', '');
+            notes.push(P.stuckFinal('the same code was sent three times').trim());
           } else notes.unshift(P.repeatNote(earlier.turn));
         } else {
           prims.beginCell(turnsCounted, cellId);
@@ -693,7 +694,7 @@ export class RlmOrchestrator {
         let value = r.handle ? (r.handle.preview as unknown[]) : r.value;
         if (Array.isArray(value) && value.every((h) => h && typeof h === 'object' && 'docId' in h && 'text' in h)) {
           const hits = value as { docId: string; start: number; end: number; text: string; docName?: string }[];
-          const tokens = prims.autoCite(hits);
+          const tokens = await prims.autoCite(hits);
           value = hits.map((h, i) => ({ ...h, cite: tokens[i] }));
         }
         const json = JSON.stringify(value, null, 0) ?? 'null';

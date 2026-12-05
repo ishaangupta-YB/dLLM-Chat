@@ -53,6 +53,15 @@ const RULES: Rule[] = [
   { type: 'CARD', re: /\b(?:\d[ -]?){12,18}\d\b/g, check: luhnValid },
   { type: 'SSN', re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   {
+    // International numbers in groups: +31 6 1234 5678, +44 20 7946 0958.
+    type: 'PHONE',
+    re: /(?<![\w+])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}\b/g,
+    check: (m) => {
+      const digits = m.replace(/\D/g, '');
+      return digits.length >= 9 && digits.length <= 15;
+    },
+  },
+  {
     type: 'PHONE',
     re: /(?:(?<![\w+])\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|(?<![\w.])\d{2,4}[\s.-])\d{3,4}[\s.-]?\d{3,4}\b/g,
     check: (m) => {

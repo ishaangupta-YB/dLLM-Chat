@@ -137,7 +137,8 @@ export class BudgetLedger {
   /** Reserve characters of document text about to leave the device. */
   reserveEgress(chars: number): void {
     if (chars <= 0) return;
-    const why = this.reason() ?? (this.used.egressChars + chars > this.budgets.egressChars ? 'egress' : null);
+    // Only the egress cap blocks: other budgets at their cap do not stop the call already reserved.
+    const why = this.used.egressChars + chars > this.budgets.egressChars ? 'egress' : null;
     if (why) this.take(why);
     this.used.egressChars += chars;
     this.changed();

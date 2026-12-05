@@ -9,6 +9,7 @@
 // carries <doc> segments is recorded before it is sent.
 import type { KbCallRequest, KbCallResponse, KbStepEvent, KbStepRequest, ModelGateway } from '../contracts';
 import type { EgressLedger } from '../privacy/egress-ledger';
+import type { PiiRedactor } from '../guard/pii';
 import type { MessageUsage } from '@/lib/types';
 import { hashOf } from './hash';
 
@@ -313,6 +314,30 @@ export function meterGateway(inner: ModelGateway, egress: EgressLedger): ModelGa
       const gate = req.questions[0]?.id.split(':')[0] ?? 'decide';
       egress.meter(req.state, { purpose: gate });
       return inner.decide(req, signal);
+    },
+  };
+}
+
+/**
+ * Last line of PII defence: redact every outbound payload (step messages,
+ * sub-model prompts, decision state). Primitives and observations are already
+ * redacted; this also covers the opening (document summaries) and gate
+ * catalogs. Placeholders are stable per value, so the agent restores them in
+ * submissions and the final answer.
+ */
+export function redactingGateway(inner: ModelGateway, redactor: PiiRedactor): ModelGateway {
+  if (!redactor.enabled) return inner;
+  const r = (s: string) => redactor.redact(s).text;
+  return {
+    step(req, onEvent, signal) {
+      const messages = req.messages.map((m) => (typeof m.content === 'string' && m.content ? { ...m, content: r(m.content) } : m)) as typeof req.messages;
+      return inner.step({ ...req, messages }, onEvent, signal);
+    },
+    llm(req, signal) {
+      return inner.llm({ ...req, items: req.items.map((i) => ({ ...i, prompt: r(i.prompt), ...(i.system ? { system: r(i.system) } : {}) })) }, signal);
+    },
+    decide(req, signal) {
+      return inner.decide({ ...req, state: r(req.state) }, signal);
     },
   };
 }

@@ -43,7 +43,7 @@ import { applyCapture, libraryKey, recallKbNotes, type KbMemoryStore } from '../
 import { EgressLedger, type EgressSink } from '../privacy/egress-ledger';
 import { layeredCache, type StepCache } from '../rlm/cache';
 import { EvidenceLedger } from '../rlm/evidence';
-import { meterGateway } from '../rlm/gateway';
+import { meterGateway, redactingGateway } from '../rlm/gateway';
 import { hashOf, seedFrom } from '../rlm/hash';
 import { BudgetLedger } from '../rlm/ledger';
 import { RlmOrchestrator, type AgentResult, type RootSubmission } from '../rlm/orchestrator';
@@ -82,6 +82,8 @@ export interface KbRunExtras {
   /** Called with the egress ledger and metered gateway counts when the run ends (tests, eval). */
   onStats?: (s: { egressChars: number; gatewayCalls: { step: number; llm: number; decide: number }; cacheHits: number }) => void;
   maxCompletionTokens?: number;
+  /** Token budget for the whole run (KbBudgets has no token field; default 2M). */
+  maxTokens?: number;
 }
 
 export type KbRunInput = KbRunOptions & KbRunExtras;
@@ -218,10 +220,11 @@ export class KbAgentMachine {
       this.ctl.abort(new Error('hard wall-clock limit'));
     }, Math.round(budgets.wallclockMs * 1.5));
     try {
-      const ledger = new BudgetLedger(budgets, { now });
+      const ledger = new BudgetLedger(budgets, { now, maxTokens: o.maxTokens });
       const egress = new EgressLedger({ runId: o.runId, now, sink: o.egressSink });
       egress.onRecord((r) => this.emit({ t: 'egress', chars: r.chars, purpose: r.purpose, docIds: r.docIds, at: r.at }));
-      const metered = meterGateway(o.gateway, egress);
+      const redactor = new PiiRedactor(o.redactPii !== false);
+      const metered = meterGateway(redactingGateway(o.gateway, redactor), egress);
       const cache = layeredCache(this.log ? runLogCache(this.log, o.runId) : undefined);
       const local = egressMode === 'local';
       const gates: GateContext = {
@@ -245,7 +248,6 @@ export class KbAgentMachine {
       evidence.onEntry((entry) => {
         if (evidenceEvents++ < 200) this.emit({ t: 'evidence', entry });
       });
-      const redactor = new PiiRedactor(o.redactPii !== false);
       const mem = await o.chatMemory?.get(o.chatId);
       const scratchpad = new ChatScratchpad(mem?.scratchpad ?? {});
       const finishStats = () => {
