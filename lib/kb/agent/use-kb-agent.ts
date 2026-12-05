@@ -178,8 +178,8 @@ export async function runKbTurn(p: KbTurnParams): Promise<KbTurnResult> {
         return;
       case 'frame':
         lastFrame = e.v;
-        // Lock on finish (player.end), not on p === 1.
-        player?.push(e.v, Math.min(e.p, 0.999));
+        // The canvas resolves on finish (player.end below), not when a p=1 frame arrives.
+        player?.push(e.v, e.p);
         if (!player) setText(e.v);
         return;
       case 'answer':

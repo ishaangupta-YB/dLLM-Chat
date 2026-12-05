@@ -314,8 +314,10 @@ export function useChatController() {
             break;
           case 'frame':
             lastFrame = e.v;
-            // The canvas locks on finish (end()), not on p === 1: a run can end on a p=0 frame.
-            player?.push(e.v, Math.min(e.p, 0.999));
+            // A p=1 frame is the clean candidate (late noise never overwrites it); the
+            // canvas itself only resolves on finish (player.end), so a run that ends
+            // on a p<1 frame shows its last frame.
+            player?.push(e.v, e.p);
             break;
           case 'step':
             if (e.step > 1) {
