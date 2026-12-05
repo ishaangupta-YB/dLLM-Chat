@@ -3,6 +3,9 @@
 // Every chunk is a span into the canonical text, so hits are citable as-is.
 import type { CanonDoc, Chunk } from './types';
 
+/** Bumped when chunk boundaries change; stored BM25 shards built with another version are rebuilt. */
+export const CHUNKER_VERSION = 1;
+
 export interface ChunkOptions {
   /** Aim for this many words per chunk. */
   targetWords?: number;
