@@ -55,10 +55,11 @@ function createClient(): KbClient {
     (service ??= Comlink.wrap<KbService>(
       new Worker(new URL('./service/kb.worker.ts', import.meta.url), { type: 'module', name: 'kb-service' }),
     ));
-  // WS-SEAM: lib/kb/ingest/ingest.worker.ts (WS-B) has not landed yet.
-  const getIngest = (): Comlink.Remote<KbIngestApi> => {
-    throw new Error('Document ingestion is not available in this build yet.');
-  };
+  let ingest: Comlink.Remote<KbIngestApi> | null = null;
+  const getIngest = () =>
+    (ingest ??= Comlink.wrap<KbIngestApi>(
+      new Worker(new URL('./ingest/ingest.worker.ts', import.meta.url), { type: 'module', name: 'kb-ingest' }),
+    ));
   // Delegate lazily so merely importing or holding the client starts nothing.
   const lazyRemote = <T extends object>(get: () => Comlink.Remote<T>): T =>
     new Proxy({} as T, {

@@ -16,6 +16,7 @@ import { desktopForRequest, isApprovalExpired, noteApprovalSeen, useSandboxStore
 import { flushPersist } from '@/lib/store/persist-storage';
 import { formatWithAttachments } from '@/lib/attachments/format';
 import { maybeGenerateTitle } from './title';
+import { runKbTurn } from '@/lib/kb/agent/use-kb-agent';
 import type {
   AgentRunRecord,
   ApiErrorBody,
@@ -213,6 +214,28 @@ export function useChatController() {
     const controller = new AbortController();
     abortRef.current?.abort();
     abortRef.current = controller;
+
+    // Chats scoped to a knowledge base run the KB agent in the browser
+    // (documents stay local; only metered snippets go to /api/kb/*).
+    if (conv.kb?.collectionIds.length && !opts.voice) {
+      const kbStarted = performance.now();
+      let result: TurnResult;
+      try {
+        result = await runKbTurn({ conversationId, assistantId, settings, mode, signal: controller.signal, onText: opts.onText });
+      } catch (err) {
+        const message = (err as Error)?.message || 'Something went wrong.';
+        useChatStore.getState().patchMessage(conversationId, assistantId, { pending: false, error: message });
+        result = { content: '', error: message };
+      }
+      useChatStore.getState().patchMessage(conversationId, assistantId, {
+        durationMs: Math.round(performance.now() - kbStarted),
+      });
+      if (abortRef.current === controller) abortRef.current = null;
+      finalize(conversationId, assistantId);
+      if (result.error && !result.aborted) toast.error(result.error);
+      if (!result.error) void maybeGenerateTitle(conversationId);
+      return result;
+    }
 
     const started = performance.now();
     let content = '';

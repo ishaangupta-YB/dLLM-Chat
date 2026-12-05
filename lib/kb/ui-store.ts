@@ -58,6 +58,14 @@ interface KbUiState {
 }
 
 const TERMINAL = new Set(['ready', 'error']);
+let viewerReturnFocus: HTMLElement | null = null;
+
+/** The element focused when the viewer opened (once; cleared on read). */
+export function takeViewerReturnFocus(): HTMLElement | null {
+  const el = viewerReturnFocus;
+  viewerReturnFocus = null;
+  return el;
+}
 let resumed = false;
 
 function sortCollections(list: KbCollection[]) {
@@ -232,7 +240,13 @@ export const useKbUiStore = create<KbUiState>()((set, get) => {
       return ok;
     },
 
-    openViewer: (v) => set({ viewer: v }),
+    openViewer: (v) => {
+      // Remember what opened the viewer (a chip) so closing it can give focus back.
+      if (!get().viewer && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        viewerReturnFocus = document.activeElement;
+      }
+      set({ viewer: v });
+    },
     stepViewer: (delta) =>
       set((s) => {
         if (!s.viewer || !s.viewer.citations.length) return s;
