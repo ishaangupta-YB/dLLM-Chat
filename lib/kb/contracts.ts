@@ -490,3 +490,36 @@ export interface KbRunOptions {
   approve?: (req: KbApprovalRequest) => Promise<KbApprovalResponse>;
   signal: AbortSignal;
 }
+
+// ---- Ingestion API exposed by the ingest worker (WS-B) -------------------
+
+export interface IngestFile {
+  name: string;
+  mime: string;
+  bytes: ArrayBuffer;
+}
+
+export interface KbIngestApi {
+  /** Ingest files into a collection; resolves with one record per file (dedup returns the existing record). */
+  ingest(files: IngestFile[], collectionId: string, onProgress?: (p: IngestProgress) => void): Promise<KbDocRecord[]>;
+  /** Resume docs left in a non-terminal status (reload mid-ingest). */
+  resume(onProgress?: (p: IngestProgress) => void): Promise<KbDocRecord[]>;
+  cancel(docId: DocId): Promise<void>;
+}
+
+/*
+ * Module entry points (who exports what):
+ *   WS-A  lib/ai/model-client.ts        getProvider(id?), streamModelStep(req), completeChat(req)
+ *         lib/ai/decision.ts            getDecisionProvider(provider?)
+ *         app/api/kb/step|call/route.ts
+ *   WS-B  lib/kb/store/index.ts         createBrowserStore(): KbStore; createMemoryStore(): KbStore
+ *         lib/kb/ingest/pipeline.ts     ingestFile(store, file: IngestFile, collectionId, opts): Promise<KbDocRecord>
+ *         lib/kb/ingest/ingest.worker.ts  Comlink.expose(KbIngestApi)
+ *   WS-C  lib/kb/service/kb-service.ts  createKbService(store: KbStore, opts?): KbService
+ *         lib/kb/service/kb.worker.ts   Comlink.expose(KbService)
+ *   WS-D  lib/kb/agent/run.ts           runKbAgent(opts: KbRunOptions): Promise<KbRunView>
+ *         lib/kb/rlm/gateway.ts         createHttpGateway(fetchImpl?): ModelGateway
+ *         lib/kb/agent/apply-event.ts   applyKbEvent(view, event): KbRunView (coordinator wrote it)
+ *   WS-E  lib/kb/client.ts              getKbClient(): { service: KbService; ingest: KbIngestApi } (main-thread façade over the workers)
+ *         lib/kb/agent/use-kb-agent.ts  React binding used by the chat controller
+ */
