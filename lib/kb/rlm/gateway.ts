@@ -126,7 +126,16 @@ export function createHttpGateway(fetchImpl?: typeof fetch, opts: HttpGatewayOpt
       } catch {
         /* ignore */
       }
-      const err = new GatewayError(`${path} failed with ${res.status}${detail ? `: ${detail}` : ''}`, { status: res.status, retryable: isRetryableStatus(res.status) });
+      // /api/kb/* answer pre-stream failures with {t:'error', message, retryable}.
+      let retryable = isRetryableStatus(res.status);
+      try {
+        const body = JSON.parse(detail) as { t?: string; message?: string; retryable?: boolean };
+        if (body && typeof body.retryable === 'boolean') retryable = body.retryable || retryable;
+        if (body?.message) detail = body.message;
+      } catch {
+        /* not JSON */
+      }
+      const err = new GatewayError(`${path} failed with ${res.status}${detail ? `: ${detail}` : ''}`, { status: res.status, retryable });
       const ra = res.headers.get('retry-after');
       if (ra && /^\d+$/.test(ra)) (err as GatewayError & { retryAfterMs?: number }).retryAfterMs = Math.min(maxDelay, Number(ra) * 1000);
       throw err;
