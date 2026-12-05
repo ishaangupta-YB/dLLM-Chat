@@ -1,32 +1,60 @@
-# v3 todo (sandboxes, browser use, computer use)
+# todo: in-browser knowledge-base agent (single source of truth)
 
-Source of truth: `plan.md` + `docs/v3/CONTRACTS.md` (contracts win where they differ: owner chose Mercury).
-Handoffs between workstreams: `docs/v3/HANDOFF.md`. Reports: `reports/v3/<workstream>.md`.
+Branch: `claude/hopeful-babbage-7zg7s0` (never `main`). Design: `reports/Browser knowledge base agent.md`.
+Contracts: `lib/ai/types.ts`, `lib/kb/contracts.ts` (change only with a note in `docs/kb/HANDOFF.md`).
+Handoffs and per-workstream notes: `docs/kb/HANDOFF.md`. Earlier v3 todo: `docs/v3/TODO.md`.
 
-## Phase 0 contracts (coordinator) - done
-- [x] Branch check: `claude/ecstatic-meitner-rsz19t` (integration branch)
-- [x] E2B key verified live (`SANDBOX_KEY`); default `desktop` template probed: Ubuntu 22.04, google-chrome, no node, 8 vCPU / 8 GiB by default
-- [x] `lib/sandbox/policy.ts`, `lib/sandbox/types.ts`, `lib/sandbox/server.ts` (signatures), `lib/sandbox/client-api.ts`, `lib/sandbox/use-sandbox-lifecycle.ts`
-- [x] Protocol events `sandbox`, `approval`, `agent`, `log`; v3 types in `lib/types.ts`; keys store fields `e2b`, `sandboxAccess`, `anthropic`
-- [x] Runtime: approval policy hook, signed approvals (`lib/agent/approval.ts`), resume (`preApproved`), `pause()`, `prepareMessages`, `runSubAgent`
-- [x] One root secret: `lib/server/secrets.ts`
+Owner decisions (2026-12-05): Mercury (dLLM) stays primary; **Cloudflare Workers AI** is the second
+provider (`@cf/openai/gpt-oss-120b` agent, `@cf/openai/gpt-oss-20b` decisions, configurable);
+**OCRia-nano-1 is cleared** for use (default OCR via LiteParse WASM; tesseract.js not needed).
+Defaults chosen by the agent: snippets egress mode (120k chars/question), deep scan with consent,
+KB as a chat capability (scope chips), model files self-hostable, ≤10M tokens in memory.
 
-## Phase 1/2 workstreams (parallel, own files only)
-- [x] 1A platform core (merged): `lib/sandbox/{client,ownership,access,quota,config,ledger}.ts`, `lib/sandbox/server.ts` impl, `app/api/sandbox/**`, `vercel.json` cron, CSP `frame-src`, unit tests, `scripts/live-sandbox-check.ts`
-- [x] 1B templates + driver (merged; templates built live): `lib/sandbox/templates/**`, `scripts/build-templates.ts`, `lib/sandbox/browser/driver/**`; build `dllm-vite-react` + `dllm-desktop` (+ `dllm-nextjs`) live; verify HMR via public URL and `bdrv` live
-- [x] 2A code sandbox engine (merged): `lib/sandbox/code/**`, `/api/code` vite engine, `components/code-agent/**`, `lib/code-agent/{use-code-agent,workspace-store}.ts`
-- [x] 2B browser agent + orchestrator (merged; 15/15 live tool eval): `lib/sandbox/browser/tools.ts`, `lib/agents/{browser-agent,orchestrator}.ts`, `/api/chat` integration (browse, ask_user, resume, sandboxes), `lib/agent/schema.ts`, eval tasks
-- [x] 2C computer UI (merged): `components/computer/**`, composer pill, empty-state chips, header Live badge, approval card, live card + side panel + take over, `lib/store/sandbox-store.ts`, controller + chat-store handling of v3 events, settings fields
-- [x] 2D vision computer use (merged; not run against a real Anthropic key): `lib/agents/computer-agent.ts` (`@e2b/claude-toolsets`, BYOK Anthropic), disabled without a key
+Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 
-## Phase 3 integration (coordinator)
-- [x] Merge workstreams, full typecheck/lint/unit (643 tests), e2e with `SANDBOX_MOCK=1` (all v3 specs green; v2 failures reproduce on the v2 baseline: no Mercury key here)
-- [x] Live E2B checks: templates, HMR, pause/resume, VNC auth, browser tools 15/15 (model-in-the-loop items need a Mercury/Anthropic key: open)
-- [x] Security review (tokens, 404s, reaper/webhook auth, mock gating, key leaks in bundle), docs (README env, ARCHITECTURE v3)
-- [x] Owner setup guide: docs/v3/SETUP.md
+## Phase 0: contracts and foundations (coordinator)
+- [x] Bring the research, report and `lib/kb` core (span model, chunker, BM25, grep, RRF, quote alignment; 35 tests) onto this branch
+- [x] Contracts: `lib/ai/types.ts` (ModelProvider, DecisionProvider), `lib/kb/contracts.ts` (KbStore, KbService, routes, agent events, budgets)
+- [x] `ChatMessage.kb` (run view) and `Conversation.kb` (scope) in `lib/types.ts`
 
-## Open (needs keys or owner)
-- [ ] Live model-in-the-loop runs (Mercury key), vision run (Anthropic key)
-- [ ] Confirm view-only VNC password rejects input
-- [ ] Next.js engine in the UI (template built, not wired)
-- [ ] Code-mode project files to IndexedDB (localStorage ~5 MB limit)
+## WS-A: provider layer + server routes (Phase 0 / 4 server half)
+- [ ] `lib/ai/providers/{mercury,cloudflare}.ts`, `lib/ai/registry.ts` (capabilities, prices, effort mapping), `lib/ai/model-client.ts` (primary + failover)
+- [ ] `lib/ai/decision.ts`: DecideAdapter (Mercury /v1/decisions), ChatJsonAdapter (strict JSON, verbalised confidence)
+- [ ] `runAgent` streams through the provider layer (chat, code, title, android unchanged in behaviour)
+- [ ] Cloudflare models selectable in the model menu (provider field in `lib/models.ts`)
+- [ ] `/api/kb/step`, `/api/kb/call`, `lib/server/kb-guard.ts` (origin, buckets, caps, allowlist, no body logs)
+- [ ] Unit + route tests; live smoke scripts gated on keys
+
+## WS-B: storage + ingestion (Phase 1, 3)
+- [ ] `lib/kb/store/{dexie,opfs,memory,persist}.ts` (KbStore)
+- [ ] Parsers: PDF (pdf.js text layer + bboxes), DOCX (mammoth HTML), PPTX (JSZip), XLSX/CSV, HTML, MD/TXT, images
+- [ ] OCR: LiteParse WASM + OCRia-nano-1 for `needsOcr` pages (G14 rules), batches ≤25 pages
+- [ ] Ingest pipeline: sha256 dedup, canon, chunk, BM25 segment, summary; worker + resumable queue + progress
+- [ ] Golden tests per format; browser check that ingestion makes no network requests (besides model files)
+
+## WS-C: retrieval service + embeddings (Phase 2)
+- [ ] `lib/kb/service/kb-service.ts` (KbService over KbStore; in-process + worker), outline, neighbors, read caps
+- [ ] `lib/kb/index/vectors.ts` (binary + int8 rescoring), `lib/kb/embed/*` (transformers.js v4, lazy, WebGPU/WASM)
+- [ ] Hybrid = RRF(bm25, semantic); semantic falls back to BM25 until ready
+- [ ] Ranking + perf tests
+
+## WS-D: RLM runtime, harness, decisions, verification (Phase 4, 5, 6 logic)
+- [ ] QuickJS-WASM VM in a worker (memory/stack/CPU caps, frozen capabilities, no fetch/Date)
+- [ ] Orchestrator: prompts, one cell per turn, handles, llm_map batching, rlm() depth + pass-through guard, grace turn, submit()
+- [ ] Budgets ledger (reserve-before-call), stuck detection (repeat, novelty, oscillation), safe mode (tool calls)
+- [ ] State machine + IndexedDB checkpoints/resume, gateway (retries, backoff, egress ledger)
+- [ ] Gates G0–G15 with local fallbacks; citations: align + G9 verification; abstain policy
+- [ ] Guardrails: datamarking, injection detector, PII redaction, output link allowlist
+- [ ] Scripted-model tests (syntax error, repeat, oscillation, explosion, budgets, resume), VM escape tests
+
+## WS-E: UI (Phase 7 + per-phase UI)
+- [ ] Trace grammar components; KB library panel + ingest progress; + menu entries; scope chips
+- [ ] `useKbAgent` + controller integration (KB-scoped chats run in the browser)
+- [ ] Citation chips, document viewer (highlight), evidence ledger, budget meter, egress disclosure, approvals/clarify, run inspector
+- [ ] e2e with stubbed `/api/kb/*`
+
+## Phase 8: integration, eval, hardening (coordinator)
+- [ ] Merge workstreams; full typecheck/lint/unit/e2e
+- [ ] Real-browser run: ingest real PDFs (incl. scanned) and ask questions end to end
+- [ ] Eval harness skeleton (`tests/eval`, record/replay), Mercury baseline script
+- [ ] Code review + security review; docs (README env, ARCHITECTURE KB section)

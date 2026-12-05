@@ -107,6 +107,8 @@ export interface ChatMessage {
   sandboxId?: string;
   /** v3: Code mode command / dev-server output of this turn (capped). */
   logs?: { stream: 'stdout' | 'stderr'; v: string }[];
+  /** KB agent run behind this reply (trace, citations, budgets). See lib/kb/contracts.ts. */
+  kb?: import('@/lib/kb/contracts').KbRunView;
 }
 
 /** v3: an approval card. Persisted without the screenshot. */
@@ -146,6 +148,8 @@ export interface Conversation {
   kind?: AppMode;
   /** Coding-agent conversations only. */
   project?: CodeProject;
+  /** Knowledge-base scope: answers come from these collections (browser-side KB agent). */
+  kb?: { collectionIds: string[]; profile?: 'lookup' | 'deep' };
 }
 
 /** User-added remote MCP server (Streamable HTTP or SSE). */
