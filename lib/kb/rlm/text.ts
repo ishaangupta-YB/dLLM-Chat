@@ -239,7 +239,8 @@ export function firstLine(text: string, width = 100): string {
  */
 export function splitSentences(text: string): { text: string; start: number; end: number }[] {
   const out: { text: string; start: number; end: number }[] = [];
-  const re = /[^\n.!?]+(?:[.!?]+(?=\s|$|["'”’)\]])["'”’)]*|$)(?:\s*\[[^\]\n]{1,40}\])*|[^\n]+/g;
+  // A terminator followed by a non-space (2.5 kg, e.g.x, v1.2) does not end the sentence.
+  const re = /(?:[^\n.!?]|[.!?](?=[^\s.!?"'”’)\]]))+(?:[.!?]+["'”’)]*)?(?:\s*\[[^\]\n]{1,40}\])*|[.!?]+/g;
   for (const m of text.matchAll(re)) {
     const raw = m[0];
     const lead = raw.length - raw.trimStart().length;
@@ -252,7 +253,7 @@ export function splitSentences(text: string): { text: string; start: number; end
   for (const s of out) {
     const prev = merged[merged.length - 1];
     if (prev && (/^(\[[^\]]+\]\s*)+$/.test(s.text) || /^[a-z0-9]/.test(s.text) && /\b(e\.g|i\.e|etc|vs|no|fig|p|pp|approx|inc|ltd|dr|mr|ms)\.$/i.test(prev.text))) {
-      prev.text = `${prev.text} ${s.text}`;
+      prev.text = text.slice(prev.start, s.end);
       prev.end = s.end;
     } else merged.push({ ...s });
   }

@@ -16,7 +16,7 @@ import { normalizeQuote } from './normalize';
 export const SUPPORT_THRESHOLD = 0.7;
 
 /** "The documents do not say …": a statement about the search, which needs no citation. */
-export const NOT_FOUND_RE = /\b(not (?:found|stated|mentioned|contain|include|say)|no (?:information|mention|evidence)|could ?n[o']t find|cannot find|does ?n[o']t (?:say|mention|state|contain)|unable to find)\b/i;
+export const NOT_FOUND_RE = /\b(not (?:found|stated|mentioned|specified|covered|contain(?:ed)?|include[sd]?|say|mention|state|specify|cover)|no (?:information|mention|evidence|details?)|could ?n[o']t find|cannot find|unable to find|do(?:es)? ?n[o']t (?:say|mention|state|contain|include|cover|specify))\b/i;
 
 export interface ClaimCheck {
   text: string;
