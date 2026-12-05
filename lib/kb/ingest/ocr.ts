@@ -52,10 +52,21 @@ function envList(v: string | undefined): Script[] | undefined {
   return items?.length ? items : undefined;
 }
 
-/** Defaults, overridable with NEXT_PUBLIC_KB_MODEL_BASE, NEXT_PUBLIC_KB_OCR_SCRIPTS (comma list), NEXT_PUBLIC_KB_OCR_LAYOUT (0/1). */
+/**
+ * Defaults, overridable with NEXT_PUBLIC_KB_OCR_BASE (folder holding the OCRia
+ * files), else NEXT_PUBLIC_KB_MODEL_BASE + '/llamaindex/OCRia-nano-1' (the
+ * shared convention: MODEL_BASE is a root with one folder per Hugging Face repo
+ * id, as the embedders use it), NEXT_PUBLIC_KB_OCR_SCRIPTS (comma list),
+ * NEXT_PUBLIC_KB_OCR_LAYOUT (0/1).
+ */
+/** Hugging Face repo id of the OCR model; the folder name under NEXT_PUBLIC_KB_MODEL_BASE. */
+export const OCRIA_REPO = 'llamaindex/OCRia-nano-1';
+
 export function ocrConfigFromEnv(): OcrConfig {
   // Literal `process.env.NEXT_PUBLIC_*` reads so Next inlines them into worker bundles.
-  const base = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_KB_MODEL_BASE : undefined;
+  const ocrBase = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_KB_OCR_BASE : undefined;
+  const modelBase = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_KB_MODEL_BASE : undefined;
+  const base = ocrBase?.trim() ? ocrBase.trim() : modelBase?.trim() ? `${modelBase.trim().replace(/\/+$/, '')}/${OCRIA_REPO}` : undefined;
   const scripts = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_KB_OCR_SCRIPTS : undefined;
   const layout = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_KB_OCR_LAYOUT : undefined;
   return {

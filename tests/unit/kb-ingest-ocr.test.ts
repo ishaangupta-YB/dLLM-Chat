@@ -84,9 +84,13 @@ describe('OCR mapping (recorded LiteParse + OCRia-nano-1 output)', () => {
 
   it('reads its configuration from NEXT_PUBLIC_* variables', () => {
     const env = process.env;
-    process.env = { ...env, NEXT_PUBLIC_KB_MODEL_BASE: '/models/ocria-nano/', NEXT_PUBLIC_KB_OCR_SCRIPTS: 'latin,cjk,bogus', NEXT_PUBLIC_KB_OCR_LAYOUT: '0' };
+    process.env = { ...env, NEXT_PUBLIC_KB_MODEL_BASE: '/models/', NEXT_PUBLIC_KB_OCR_SCRIPTS: 'latin,cjk,bogus', NEXT_PUBLIC_KB_OCR_LAYOUT: '0' };
     try {
-      expect(ocrConfigFromEnv()).toMatchObject({ baseUrl: '/models/ocria-nano', scripts: ['latin', 'cjk'], layout: false, dpi: 250, batchPages: 25 });
+      // MODEL_BASE is a root with one folder per repo id (shared with the embedders).
+      expect(ocrConfigFromEnv()).toMatchObject({ baseUrl: '/models/llamaindex/OCRia-nano-1', scripts: ['latin', 'cjk'], layout: false, dpi: 250, batchPages: 25 });
+      // OCR_BASE points straight at the folder holding the OCRia files and wins.
+      process.env.NEXT_PUBLIC_KB_OCR_BASE = '/ocr/';
+      expect(ocrConfigFromEnv().baseUrl).toBe('/ocr');
     } finally {
       process.env = env;
     }
