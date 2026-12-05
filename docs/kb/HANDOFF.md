@@ -118,3 +118,66 @@ Newest entries at the bottom. Each workstream appends: what landed (files), how 
 - Trace ordering across types is by kind (cells, calls, sub-spans; early gates G0–G3 first, other decisions last) because events carry no timestamps; the inspector "waterfall" uses durations, not start times.
 - On touch, tapping a chip also opens its hover card behind the viewer sheet (harmless, could switch to Popover on coarse pointers).
 - Export of collections not built.
+
+## 2026-12-05 WS-D: agent core (RLM runtime, state machine, gates, verification, guards)
+**Landed** (commits c284fc2, 8023081, 3666263, c8c9636, 4a6bb63, 7d7c325, b31e944, 54b4c23):
+- `lib/kb/rlm/`: `vm.ts` (QuickJS asyncify, one WASM module per VM, memory/stack/CPU limits, no fetch/timers/Date, seeded `Math.random`, en-US `toLocaleString`), `vm.worker.ts` + `vm-client.ts` (Comlink worker), `prelude.ts` (frozen `kb.*`, `expand`, `llm`, `llm_map`, `rlm`, `cite`, `note`, `submit`, `Failed`, handles with index access), `primitives.ts` (zod-validated host side), `orchestrator.ts` (one js block per turn), `ledger.ts`, `evidence.ts`, `gateway.ts`, `prompts.ts`, `text.ts`, `schema.ts`, `hash.ts`, `cache.ts`.
+- `lib/kb/agent/{machine,run,run-log,local-answer}.ts`, `lib/kb/decide/{gates,local-rules}.ts` (G0–G15, G4/G10/G14/G15 local only), `lib/kb/cite/{registry,verify}.ts`, `lib/kb/guard/{spotlight,injection,pii,output,policy}.ts`, `lib/kb/memory/{chat-memory,kb-memory}.ts`, `lib/kb/privacy/egress-ledger.ts`.
+
+**Signatures**:
+- `runKbAgent(opts: KbRunOptions & KbRunExtras): Promise<KbRunView>`. The extras are all optional: `runLog`, `resume`, `now`, `vmFactory`, `subModel`, `decisionModel`, `decisions: 'auto'|'local'`, `weakModel`, `redactPii` (default true), `chatMemory`, `kbMemory`, `egressSink`, `budgets`, `maxTokens`, `gateTimeouts`, `gateTimeoutScale`, `outputPolicy`, `onStats`. `kbRunId(chatId, turn, question)` gives a deterministic id.
+- `createHttpGateway(fetchImpl?: typeof fetch, opts?: HttpGatewayOptions): ModelGateway`. Retry policy: 3 attempts with full-jitter backoff (500 ms base, 8 s cap); `Retry-After` is honoured; a `{t:'error', retryable}` body also counts. Stall timers: 8 s for the first chunk, 10 s between chunks. Also exported: `meterGateway(inner, egress)` and `redactingGateway(inner, redactor)`.
+- `RunLog`: `append(runId, event)`, `load(runId)`, `getCached(stepId)`, `putCached(stepId, value, meta?)`, `putRun`, `getRun`, `unfinished(chatId?)`, `putApproval(runId, chatId, req, res?)`, `getApproval(id)`, `deleteRun`. Implementations: `MemoryRunLog` and `DexieRunLog(openKbDb())`. Matching Dexie adapters: `DexieChatMemoryStore`, `DexieKbMemoryStore`, `dexieEgressSink`.
+- **Browser VM.** `defaultVmFactory()` uses `new Worker(new URL('./vm.worker.ts', import.meta.url), {type:'module', name:'kb-rlm-vm'})` plus `Comlink.wrap`. The worker imports `@jitl/quickjs-wasmfile-release-asyncify`, which the bundler emits as an asset; nothing is fetched from a CDN. In Node it falls back to the in-process `createQuickJsVm`.
+
+**Behaviour notes**:
+- Every event is appended to the RunLog before the agent acts on it. Model steps and gates are cached by a deterministic stepId. With `resume`, replayed events are not re-emitted and cached calls are not re-issued.
+- `egressMode: 'local'` makes zero gateway calls and answers with quoted sentences.
+- The deep profile, or `egressMode: 'deep'`, needs `approve` once per question. Without an approver the run is downgraded to snippets.
+- When the clarify gate fires, the unanswered clarification note is shown only on non-ok answers.
+- PII is redacted in every outbound payload: observations, the opening (doc summaries), gate catalogs and llm items. The guest keeps real text, and any placeholders in guest code args are restored on the host side. The final answer restores the values.
+- Abstain rule: fewer than 70% of claims supported, or the first claim unsupported or contradicted. One repair turn is allowed. Sentences of the "The documents do not say…" kind need no citation when they carry no token. Unsupported sentences are dropped and the answer becomes `partial`. When G9 cannot run, claims are shown as `unverified`, never as passed.
+- Budget handling: every BudgetKind ends the run as `partial` with `stoppedBy`.
+  - Root agent: gets one grace call.
+  - Sub-agents: fail upward.
+  - Depth refusal: returned as data (Failed), never a trip.
+  - Tokens budget: `maxTokens` (default 2M), because KbBudgets has no tokens field.
+- Decision exhaustion trips the run's ledger like any other budget.
+
+**Measurements**:
+- QuickJS in Node: context create 3–20 ms, including WASM instantiate (about 9 ms cold); per cell 0.1–0.25 ms; host-call round trip 0.07–0.2 ms.
+- Limits: an infinite loop is interrupted at the CPU deadline with variables intact; OOM is caught at 16 MB; recursion depth is about 1,500 at the 256 KB stack.
+
+**Live (mercury-3, effort low, smoke corpus, provider layer called directly):**
+- Final run: 5/6 correct with 0 syntax errors.
+  - Per question: 2.6–5.6 s, 2–4 turns.
+  - Calls per question: 2–4 steps + 1–2 llm (G3 chat-JSON) + 3 decide (G0, G1, G9).
+- Earlier runs drove the tuning:
+  - PII-placeholder quotes are now restored.
+  - The arithmetic rule was added, plus `toLocaleString`.
+  - Evidence is widened to sentences in abstain answers.
+  - Answers no longer end in `. [1].`.
+- Remaining miss: smoke-05 (list price × 12 robots) sometimes abstains, because verification judges the computed total "unsupported". G9 sees the figures but not the arithmetic.
+- Command: `KB_LIVE=1 NODE_USE_ENV_PROXY=1 INCEPTION_API_KEY=proxy-injected npx vitest run --config tests/live/vitest.live.config.ts kb-agent`. Options: `KB_LIVE_ONLY=smoke-01,…`, `KB_LIVE_CODE=1`.
+
+**Tests**:
+- `npx vitest run tests/unit/kb-*`: 301 passed, 2 skipped (22 files).
+- WS-D's own files, 108 tests:
+  - `kb-agent-run` (26): scripted fake model on the real QuickJS VM and a real store/ingest/KbService.
+  - `kb-rlm-vm` (13): escape and limits.
+  - `kb-rlm-gateway` (13): retry, Retry-After and stall timers with fake timers.
+  - `kb-rlm-core` (23).
+  - `kb-guard` (14).
+  - `kb-cite-verify` (8).
+  - `kb-decide-gates` (11).
+- Full `npx vitest run`: 1020 passed, 2 skipped (64 files).
+- `npx tsc --noEmit -p .` is clean; eslint is clean on WS-D files.
+
+**Contract notes**: `lib/kb/contracts.ts` is unchanged. `apply-event.ts` is unchanged. The view does not carry the answer text; read it from the `answer` event.
+
+**Open issues**:
+- Compaction of long root histories is not implemented. The observation clip and the turn caps bound the history for now.
+- Over-budget approval (HiTL #4) is not implemented. Sensitive-egress approval (HiTL #3) is covered only by PII redaction, which is on by default.
+- G9 cannot verify derived numbers such as totals. Possible fixes: let G9 see a "computed from" note, or verify the inputs only.
+- The Web Locks single-tab guard uses `ifAvailable`. A second tab gets a failed run rather than a wait.
+- Egress for observations is counted conservatively: the whole clipped observation counts once the cell has touched any doc text.
