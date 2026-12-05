@@ -375,7 +375,7 @@ export function g8Extract(ctx: GateContext, subquery: string, chunk: { docId: st
 
 // ---- G9 claim verification --------------------------------------------------------
 export type ClaimVerdict = 'supported' | 'partial' | 'unsupported' | 'contradicted';
-const G9_PREFIX = 'You check whether claims are supported by the passages they cite (natural-language inference). Judge each claim only against its cited passages. supported = the passages state it; partial = they state part of it; unsupported = they do not state it; contradicted = they state the opposite.';
+const G9_PREFIX = 'You check whether claims are supported by the passages they cite (natural-language inference). Each passage shows the cited words in [[double brackets]], inside their surrounding text and under the document name and section, which tell you what the cited words are about (which product, project or person). Judge each claim only against its cited passages read in that context. supported = the cited words, in context, state it (paraphrase and obvious reformatting such as a table row are fine); partial = they state part of it; unsupported = they do not state it; contradicted = they state the opposite.';
 export function g9Verify(ctx: GateContext, claims: readonly { claim: string; passages: readonly { id: string; docId: string; text: string }[] }[]) {
   const verdicts: ClaimVerdict[] = ['supported', 'partial', 'unsupported', 'contradicted'];
   return runGate<{ verdicts: (ClaimVerdict | 'unverified')[] }>(

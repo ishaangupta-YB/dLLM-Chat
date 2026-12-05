@@ -66,6 +66,59 @@ export interface VerifyDeps {
   gates: GateContext;
 }
 
+/** Context chars on each side of a cited quote shown to the verifier. */
+export const VERIFY_CONTEXT_CHARS = 300;
+
+/**
+ * What G9 judges a claim against: the cited words marked [[...]] inside their
+ * surrounding text, under the document name and heading trail. A bare quote
+ * ("| Payload | 1,450 kg |") cannot entail "the Atlas-7's payload is 1,450 kg";
+ * the passage around it and the document title can. The citation itself stays
+ * the exact quote; only the verifier's view is wider.
+ */
+export function passageInContext(
+  c: { docName: string; start: number; end: number; quote: string; locator?: { headingPath?: string[] } },
+  canon: string | undefined,
+  context = VERIFY_CONTEXT_CHARS,
+): string {
+  const head = `Document: ${c.docName}${c.locator?.headingPath?.length ? ` › ${c.locator.headingPath.join(' › ')}` : ''}`;
+  if (canon == null || canon.slice(c.start, c.end) !== c.quote) return `${head}\n[[${c.quote}]]`;
+  let from = Math.max(0, c.start - context);
+  let to = Math.min(canon.length, c.end + context);
+  // Start and end on whole lines where possible, so context is not cut mid-word.
+  const nl = canon.indexOf('\n', from);
+  if (from > 0 && nl !== -1 && nl < c.start) from = nl + 1;
+  const nr = canon.lastIndexOf('\n', to);
+  if (to < canon.length && nr > c.end) to = nr;
+  return `${head}\n${from > 0 ? '…' : ''}${canon.slice(from, c.start)}[[${c.quote}]]${canon.slice(c.end, to)}${to < canon.length ? '…' : ''}`;
+}
+
+/** Numbers written in text: "1,008,000", "84,000", "4.2", "12" (years and percentages count too). */
+export function numbersIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.replace(TOKEN_RE, ' ').matchAll(/(?<![\w.])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|(?<![\w.,])\d+(?:\.\d+)?(?![\d,]\d)/g)) {
+    const n = Number(m[0].replace(/,/g, ''));
+    if (Number.isFinite(n)) out.push(n);
+  }
+  return out;
+}
+
+/** n = a op b for some a, b in the pool (+ − × ÷), or n = the sum of the pool; relative tolerance 1e-6, rounding to 2 dp allowed. */
+export function derivable(n: number, pool: ReadonlySet<number>): boolean {
+  const xs = [...pool].slice(0, 40);
+  const close = (v: number) => Math.abs(v - n) <= Math.max(1e-6 * Math.abs(n), 0.005) || Math.round(v * 100) / 100 === n;
+  if (close(xs.reduce((a, b) => a + b, 0))) return true;
+  for (let i = 0; i < xs.length; i++) {
+    for (let j = 0; j < xs.length; j++) {
+      const a = xs[i];
+      const b = xs[j];
+      if (i !== j && (close(a + b) || close(a - b) || (b !== 0 && close(a / b)))) return true;
+      if (close(a * b)) return true;
+    }
+  }
+  return false;
+}
+
 export async function verifyAnswer(answer: string, deps: VerifyDeps): Promise<VerifyResult> {
   const { registry, service } = deps;
   const problems: string[] = [];
@@ -154,7 +207,7 @@ export async function verifyAnswer(answer: string, deps: VerifyDeps): Promise<Ve
         passages: c.tokens.map((t) => {
           if (!ids.has(t)) ids.set(t, `P${ids.size + 1}`);
           const r = registry.get(t)!;
-          return { id: ids.get(t)!, docId: r.docId, text: r.quote };
+          return { id: ids.get(t)!, docId: r.docId, text: passageInContext(r, canon.get(r.docId)) };
         }),
       })),
     );
@@ -163,6 +216,25 @@ export async function verifyAnswer(answer: string, deps: VerifyDeps): Promise<Ve
       c.verdict = g.value.verdicts[i] ?? 'unverified';
       if (c.verdict === 'unsupported' || c.verdict === 'contradicted') c.problems.push(`G9: ${c.verdict}`);
     });
+  }
+
+  // 3b. Derived numbers: an uncited sentence whose numbers all follow by one
+  // arithmetic step (or a sum) from numbers in this answer's supported
+  // citations is supported as a computation ("12 × 84,000 USD = 1,008,000 USD").
+  const pool = new Set<number>();
+  for (const c of claims) {
+    if (c.verdict !== 'supported' && c.verdict !== 'partial') continue;
+    for (const t of c.tokens) for (const n of numbersIn(registry.get(t)?.quote ?? '')) pool.add(n);
+  }
+  if (pool.size) {
+    for (const c of claims) {
+      if (!c.claim || c.tokens.length || c.verdict !== 'unsupported') continue;
+      const nums = numbersIn(c.text);
+      if (nums.length && nums.some((n) => !pool.has(n)) && nums.every((n) => pool.has(n) || derivable(n, pool))) {
+        c.verdict = 'supported';
+        c.problems = ['computed from cited figures'];
+      }
+    }
   }
 
   // 4. Abstain policy.
