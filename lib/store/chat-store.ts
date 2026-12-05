@@ -19,6 +19,7 @@ import type {
   PendingApproval,
   ToolSettings,
 } from '@/lib/types';
+import type { KbRunView } from '@/lib/kb/contracts';
 import { debouncedLocalStorage, flushPersist } from './persist-storage';
 
 export const STORAGE_KEY = 'dllm-chat:v2';
@@ -82,6 +83,8 @@ interface ChatState {
   updateCodeBlock: (conversationId: string, messageId: string, blockIndex: number, code: string) => void;
   /** v3: patch one approval card of a message (status after the user decides or it expires). */
   updateApproval: (conversationId: string, messageId: string, approvalId: string, patch: Partial<PendingApproval>) => void;
+  /** KB: set (or clear with null / no collections) the knowledge-base scope of a conversation. */
+  setConversationKb: (conversationId: string, kb: Conversation['kb'] | null) => void;
 
   // settings / transient
   setSettings: (patch: Partial<ChatSettings>) => void;
@@ -335,6 +338,19 @@ export const useChatStore = create<ChatState>()(
         flushPersist();
       },
 
+      setConversationKb: (conversationId, kb) => {
+        set((s) => {
+          const c = s.conversations[conversationId];
+          if (!c) return s;
+          const next = sanitizeConversationKb(kb);
+          const updated: Conversation = { ...c };
+          if (next) updated.kb = next;
+          else delete updated.kb;
+          return { conversations: { ...s.conversations, [conversationId]: updated } };
+        });
+        flushPersist();
+      },
+
       setSettings: (patch) => set((s) => ({ settings: sanitizeSettings({ ...s.settings, ...patch }) })),
 
       setStreaming: (ref) => set({ streaming: ref }),
@@ -344,7 +360,7 @@ export const useChatStore = create<ChatState>()(
       version: SCHEMA_VERSION,
       storage: createJSONStorage(() => debouncedLocalStorage),
       skipHydration: true,
-      partialize: (s) => ({ conversations: s.conversations, activeId: s.activeId, settings: s.settings }),
+      partialize: (s) => ({ conversations: capKbForPersist(s.conversations), activeId: s.activeId, settings: s.settings }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<ChatState>;
         const conversations: Record<string, Conversation> = {};
@@ -428,6 +444,11 @@ function sanitizeConversation(raw: unknown): Conversation | null {
       createdAt: typeof m.createdAt === 'number' ? m.createdAt : now(),
     };
     sanitizeV3Fields(msg);
+    if (msg.kb !== undefined) {
+      const kb = sanitizeKbView(msg.kb);
+      if (kb) msg.kb = kb;
+      else delete msg.kb;
+    }
     // A message still marked pending was interrupted by a reload.
     if (msg.pending) {
       msg.pending = false;
@@ -437,6 +458,7 @@ function sanitizeConversation(raw: unknown): Conversation | null {
     messages.push(msg);
   }
   const t = now();
+  const kb = c.kind === 'code' ? undefined : sanitizeConversationKb(c.kb);
   return {
     id: c.id,
     title: typeof c.title === 'string' && c.title.trim() ? c.title : NEW_CHAT_TITLE,
@@ -447,6 +469,7 @@ function sanitizeConversation(raw: unknown): Conversation | null {
     titleSource: c.titleSource === 'ai' || c.titleSource === 'user' ? c.titleSource : 'auto',
     kind: c.kind === 'code' ? 'code' : 'chat',
     ...(c.kind === 'code' ? { project: sanitizeProject(c.project) } : {}),
+    ...(kb ? { kb } : {}),
   };
 }
 
@@ -527,6 +550,130 @@ function sanitizeProject(raw: unknown): CodeProject {
     ...(device ? { device } : {}),
     ...(apk ? { apk } : {}),
   };
+}
+
+/* ------------------------------------------------------------------ KB */
+
+/** Conversation KB scope from untrusted JSON: up to 20 collection ids, lookup/deep profile. */
+export function sanitizeConversationKb(raw: unknown): Conversation['kb'] | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const k = raw as { collectionIds?: unknown; profile?: unknown };
+  const ids = Array.isArray(k.collectionIds)
+    ? [...new Set(k.collectionIds.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80))].slice(0, 20)
+    : [];
+  if (!ids.length) return undefined;
+  return { collectionIds: ids, ...(k.profile === 'deep' ? { profile: 'deep' as const } : { profile: 'lookup' as const }) };
+}
+
+/** Caps for the KB run view stored on a message (localStorage is small; the run log keeps full data). */
+export const KB_PERSIST_CAPS = {
+  spans: 300,
+  decisions: 100,
+  cells: 60,
+  primitives: 300,
+  citations: 100,
+  evidence: 200,
+  egress: 200,
+  code: 2_000,
+  stdout: 1_000,
+  quote: 600,
+  text: 300,
+} as const;
+
+const arr = <T,>(v: unknown, n: number): T[] =>
+  Array.isArray(v) ? (v.filter((x) => !!x && typeof x === 'object') as T[]).slice(-n) : [];
+const capStr = (v: unknown, n: number): string | undefined =>
+  typeof v === 'string' ? (v.length > n ? v.slice(0, n) + '…' : v) : undefined;
+
+/**
+ * Validate and shrink a KB run view for persistence: lists are capped, code
+ * cells keep at most 2,000 characters of code and 1,000 of stdout, quotes 600.
+ * A run that was still going when the page closed is marked aborted.
+ */
+export function sanitizeKbView(raw: unknown): KbRunView | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = raw as Partial<KbRunView>;
+  if (typeof v.runId !== 'string') return undefined;
+  const C = KB_PERSIST_CAPS;
+  const live = !['done', 'aborted', 'failed'].includes(String(v.state));
+  const view: KbRunView = {
+    runId: v.runId.slice(0, 80),
+    question: capStr(v.question, 2_000) ?? '',
+    state: live ? 'aborted' : (v.state as KbRunView['state']),
+    ...(typeof v.provider === 'string' ? { provider: v.provider } : {}),
+    ...(typeof v.model === 'string' ? { model: v.model.slice(0, 80) } : {}),
+    spans: arr<KbRunView['spans'][number]>(v.spans, C.spans).map((s) => ({
+      ...s,
+      label: capStr(s.label, C.text) ?? '',
+      detail: capStr(s.detail, C.text),
+      status: live && s.status === 'running' ? 'error' : s.status,
+    })),
+    decisions: arr<KbRunView['decisions'][number]>(v.decisions, C.decisions).map((d) => ({
+      ...d,
+      choice: capStr(d.choice, C.text) ?? '',
+      reason: capStr(d.reason, C.text),
+    })),
+    cells: arr<KbRunView['cells'][number]>(v.cells, C.cells).map((c) => ({
+      ...c,
+      code: capStr(c.code, C.code) ?? '',
+      stdout: capStr(c.stdout, C.stdout),
+      error: capStr(c.error, C.stdout),
+      status: live && c.status === 'running' ? 'error' : c.status,
+    })),
+    primitives: arr<KbRunView['primitives'][number]>(v.primitives, C.primitives).map((p) => ({
+      ...p,
+      args: capStr(p.args, C.text) ?? '',
+      summary: capStr(p.summary, C.text),
+      status: live && p.status === 'running' ? 'error' : p.status,
+    })),
+    citations: arr<KbRunView['citations'][number]>(v.citations, C.citations)
+      .filter((c) => typeof c.n === 'number' && typeof c.docId === 'string')
+      .map((c) => ({ ...c, quote: capStr(c.quote, C.quote) ?? '', bboxes: Array.isArray(c.bboxes) ? c.bboxes.slice(0, 20) : undefined })),
+    evidence: arr<KbRunView['evidence'][number]>(v.evidence, C.evidence).map((e) => ({
+      ...e,
+      quote: capStr(e.quote, C.quote) ?? '',
+      claim: capStr(e.claim, C.text),
+    })),
+    egress: arr<KbRunView['egress'][number]>(v.egress, C.egress).map((e) => ({
+      ...e,
+      purpose: capStr(e.purpose, 120) ?? '',
+      docIds: Array.isArray(e.docIds) ? e.docIds.slice(0, 50) : [],
+    })),
+    ...(v.usage && typeof v.usage === 'object' ? { usage: v.usage } : {}),
+    ...(v.budgets && typeof v.budgets === 'object' ? { budgets: v.budgets } : {}),
+    ...(typeof v.status === 'string' ? { status: v.status } : live ? { status: 'partial' as const } : {}),
+    ...(typeof v.stoppedBy === 'string' ? { stoppedBy: v.stoppedBy } : live ? { stoppedBy: 'user-abort' as const } : {}),
+    ...(Array.isArray(v.unanswered) ? { unanswered: v.unanswered.filter((x) => typeof x === 'string').slice(0, 20).map((x) => x.slice(0, C.text)) } : {}),
+    ...(typeof v.error === 'string' ? { error: v.error.slice(0, 2_000) } : {}),
+    startedAt: typeof v.startedAt === 'number' ? v.startedAt : now(),
+    ...(typeof v.finishedAt === 'number' ? { finishedAt: v.finishedAt } : {}),
+  };
+  // A pending approval cannot be answered after a reload: its promise is gone.
+  return view;
+}
+
+const kbCapCache = new WeakMap<KbRunView, KbRunView | undefined>();
+
+/** Conversations with every message's KB run view capped (persisted copy only; memory keeps the full view). */
+export function capKbForPersist(conversations: Record<string, Conversation>): Record<string, Conversation> {
+  let out: Record<string, Conversation> | null = null;
+  for (const [id, c] of Object.entries(conversations)) {
+    if (!c.messages.some((m) => m.kb)) continue;
+    out ??= { ...conversations };
+    out[id] = {
+      ...c,
+      messages: c.messages.map((m) => {
+        if (!m.kb) return m;
+        if (!kbCapCache.has(m.kb)) kbCapCache.set(m.kb, sanitizeKbView(m.kb));
+        const kb = kbCapCache.get(m.kb);
+        const copy = { ...m };
+        if (kb) copy.kb = kb;
+        else delete copy.kb;
+        return copy;
+      }),
+    };
+  }
+  return out ?? conversations;
 }
 
 /** Conversations sorted for the sidebar: pinned first, then most recent. */
