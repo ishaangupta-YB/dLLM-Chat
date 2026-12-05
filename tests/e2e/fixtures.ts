@@ -335,3 +335,138 @@ export async function paceRealRequest(page: Page, perMinute = 25) {
   }
   realCalls.push(Date.now());
 }
+
+/* --------------------------------------------------------- knowledge base */
+
+/**
+ * In-page stand-ins for the KB workers and agent (window.__kbTestClient /
+ * window.__kbTestAgent, read by lib/kb/client.ts and lib/kb/agent/use-kb-agent.ts).
+ * The fake client keeps collections, docs and canonical text in memory and
+ * "ingests" text files with staged progress; the fake agent cites the first
+ * occurrence of `quote` in the first ready document and streams `answer`
+ * (which should contain the marker [c1]). For UI tests that must not depend on
+ * the real workers or on the model gateway.
+ */
+export async function installKbFakes(page: Page, script: { quote: string; answer: string; stepDelay?: number; approval?: boolean }) {
+  await page.addInitScript((cfg) => {
+    type Rec = Record<string, unknown> & { id: string; collectionId: string; status: string };
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const cols = new Map<string, Record<string, unknown>>();
+    const docs = new Map<string, Rec>();
+    const canon = new Map<string, { docId: string; text: string; blocks: unknown[] }>();
+    const store = {
+      listCollections: async () => [...cols.values()],
+      putCollection: async (c: { id: string }) => void cols.set(c.id, { ...c }),
+      deleteCollection: async (id: string) => void cols.delete(id),
+      listDocs: async (cid?: string) => [...docs.values()].filter((d) => !cid || d.collectionId === cid).map((d) => ({ ...d })),
+      getDoc: async (id: string) => docs.get(id),
+      putDoc: async (d: Rec) => void docs.set(d.id, d),
+      deleteDoc: async (id: string) => {
+        docs.delete(id);
+        canon.delete(id);
+      },
+      findBySha: async () => undefined,
+      putOriginal: async () => undefined,
+      getOriginal: async () => undefined,
+      putCanon: async () => undefined,
+      getCanon: async (id: string) => canon.get(id),
+      putSegment: async () => undefined,
+      getSegment: async () => undefined,
+      deleteSegment: async () => undefined,
+    };
+    const ingest = {
+      ingest: async (files: { name: string; mime: string; bytes: ArrayBuffer }[], collectionId: string, onProgress?: (p: unknown) => void) => {
+        const out: Rec[] = [];
+        for (const f of files) {
+          const id = `doc_${Math.random().toString(36).slice(2, 10)}`;
+          const text = new TextDecoder().decode(f.bytes).normalize('NFC');
+          const t = Date.now();
+          const rec: Rec = { id, collectionId, name: f.name, mime: f.mime, format: 'markdown', bytes: f.bytes.byteLength, sha256: '', createdAt: t, updatedAt: t, status: 'parsing', chars: text.length, pipelineVersion: 1 };
+          docs.set(id, rec);
+          for (const status of ['parsing', 'indexing']) {
+            rec.status = status;
+            onProgress?.({ docId: id, name: f.name, status, done: 0, total: 1 });
+            await sleep(250);
+          }
+          rec.status = 'ready';
+          canon.set(id, { docId: id, text, blocks: [] });
+          onProgress?.({ docId: id, name: f.name, status: 'ready', done: 1, total: 1 });
+          out.push({ ...rec });
+        }
+        return out;
+      },
+      resume: async () => [],
+      cancel: async () => undefined,
+    };
+    const service = {
+      setScope: async () => undefined,
+      list: async () => [...docs.values()].map((d) => ({ docId: d.id, name: d.name, mime: d.mime, format: d.format, chars: d.chars })),
+      canon: async (id: string) => canon.get(id),
+      refresh: async () => undefined,
+      remove: async (id: string) => void canon.delete(id),
+      stats: async () => ({ docs: docs.size, chars: 0, chunks: 0, embedded: 0, semanticReady: false }),
+    };
+    (window as unknown as { __kbTestClient: unknown }).__kbTestClient = { store, ingest, service };
+
+    const d = cfg.stepDelay ?? 120;
+    (window as unknown as { __kbTestAgent: unknown }).__kbTestAgent = {
+      createHttpGateway: () => ({}),
+      runKbAgent: async (o: {
+        runId: string;
+        question: string;
+        emit: (e: unknown) => void;
+        approve?: (r: unknown) => Promise<{ type: string }>;
+        signal: AbortSignal;
+      }) => {
+        const budgets = { turns: 10, depth: 1, subcalls: 40, decisions: 16, egressChars: 120000, wallclockMs: 90000, subcallInputChars: 16000, cellCpuMs: 2000, cellMemoryBytes: 1, observationChars: 8000 };
+        const emit = (e: unknown) => {
+          if (o.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          o.emit(e);
+        };
+        const t0 = Date.now();
+        emit({ t: 'run_start', runId: o.runId, question: o.question, budgets, provider: 'mercury', model: 'mercury-3', at: t0 });
+        emit({ t: 'decision', id: 'g1', gate: 'G1', choice: 'search the documents', p: 0.82, engine: 'local', ms: 3 });
+        emit({ t: 'state', state: 'explore' });
+        emit({ t: 'span', id: 's1', label: 'Turn 1', kind: 'turn', depth: 0, status: 'running' });
+        emit({ t: 'cell', id: 'c1', parentId: 's1', turn: 1, code: `const hits = kb.grep(${JSON.stringify(cfg.quote.slice(0, 20))});\nprint(hits.length);`, status: 'running' });
+        await sleep(d);
+        const doc = [...docs.values()].find((x) => x.status === 'ready');
+        const text = doc ? canon.get(doc.id)?.text ?? '' : '';
+        const start = text.indexOf(cfg.quote);
+        emit({ t: 'primitive', id: 'p1', parentId: 's1', fn: 'grep', args: JSON.stringify([cfg.quote.slice(0, 20)]), status: 'done', summary: '1 hit', ms: 4 });
+        emit({ t: 'cell', id: 'c1', parentId: 's1', turn: 1, code: `const hits = kb.grep(${JSON.stringify(cfg.quote.slice(0, 20))});\nprint(hits.length);`, stdout: '1', status: 'done', ms: 12 });
+        emit({ t: 'span', id: 's1', label: 'Turn 1', kind: 'turn', depth: 0, status: 'done' });
+        if (cfg.approval && o.approve) {
+          const req = { id: 'ap1', kind: 'deep-scan', title: 'Read the whole document?', detail: 'A deep scan sends more text to the model.', estimate: { docs: 1, subcalls: 4, egressChars: 2400, seconds: 8 } };
+          emit({ t: 'approval', request: req });
+          const res = await o.approve(req);
+          emit({ t: 'approval_resolved', response: res });
+        }
+        emit({ t: 'egress', chars: cfg.quote.length + 200, purpose: 'Answer step', docIds: doc ? [doc.id] : [], at: Date.now() });
+        emit({ t: 'state', state: 'answer' });
+        for (const w of cfg.answer.match(/\S+\s*/g) ?? []) {
+          emit({ t: 'text', v: w });
+          await sleep(15);
+        }
+        const citation = {
+          n: 1,
+          docId: doc?.id ?? 'missing',
+          docName: (doc?.name as string) ?? 'missing',
+          start,
+          end: start + cfg.quote.length,
+          quote: cfg.quote,
+          quoteHash: '0',
+          locator: { line: 1 },
+          tier: 'exact',
+          verdict: 'supported',
+        };
+        emit({ t: 'evidence', entry: { eid: 'e1', docId: citation.docId, start, end: citation.end, quote: cfg.quote, foundAtStep: 1, claim: 'The answer' } });
+        const usage = { turns: 1, depth: 0, subcalls: 1, decisions: 1, egressChars: cfg.quote.length + 200, elapsedMs: Date.now() - t0, tokensIn: 1200, tokensOut: 80, costUsd: 0.0002 };
+        emit({ t: 'budget', usage, budgets });
+        emit({ t: 'answer', text: cfg.answer, citations: [citation], status: 'ok' });
+        emit({ t: 'finish', status: 'ok', stoppedBy: 'done' });
+        return undefined;
+      },
+    };
+  }, script);
+}
