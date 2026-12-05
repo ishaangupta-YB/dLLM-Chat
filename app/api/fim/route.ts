@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { FIM_MODEL } from '@/lib/models';
 import { guard, jsonError, readJson } from '@/lib/server/guard';
 import { inceptionFetch, UpstreamError } from '@/lib/server/inception';
+import { mercuryConfigured } from '@/lib/ai/config';
+import { isGone, isRetryable } from '@/lib/ai/retry';
 import type { FimResponseBody } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -34,6 +36,10 @@ export async function POST(req: NextRequest) {
     return jsonError(parsed.error.issues[0]?.message ?? 'Invalid request.', 400, 'bad_request');
   }
 
+  // FIM is Mercury-only (mercury-edit-2) and has no fallback provider. Without
+  // Mercury, answer 503 fast: the editor shows "Service unavailable" and backs off.
+  if (!mercuryConfigured()) return fimUnavailable();
+
   const { prompt, suffix, maxTokens, stop } = parsed.data;
   const started = Date.now();
   try {
@@ -57,9 +63,17 @@ export async function POST(req: NextRequest) {
     };
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
-    if (err instanceof UpstreamError) return jsonError(err.message, err.status, err.code);
     if ((err as Error)?.name === 'AbortError') return new Response(null, { status: 499 });
+    // Model gone (404/410, the Mercury shutdown) or the API down: same graceful 503.
+    if (isGone(err, 'mercury') || (err instanceof UpstreamError && isRetryable(err) && err.status >= 500)) return fimUnavailable();
+    if (err instanceof UpstreamError) return jsonError(err.message, err.status, err.code);
     console.error('[api/fim] unexpected error', err);
     return jsonError('Unexpected server error.', 500, 'internal');
   }
+}
+
+function fimUnavailable() {
+  const res = jsonError('Autocomplete is unavailable right now.', 503, 'fim_unavailable');
+  res.headers.set('Retry-After', '60');
+  return res;
 }

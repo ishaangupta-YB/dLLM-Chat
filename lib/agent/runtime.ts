@@ -1,16 +1,18 @@
 import 'server-only';
 
-// Server-side agent loop for Mercury (OpenAI-compatible tool calling).
+// Server-side agent loop (OpenAI-compatible tool calling).
 //
 //   step 1..maxSteps:
-//     stream /chat/completions with tools  ->  text / diffusion frames to the client
+//     streamModelStep (lib/ai/model-client.ts)  ->  text / diffusion frames to the client
 //     if the model asked for tools: run them (in parallel), append results, repeat
 //     else: done
 //
 // Without tools this is a single streamed call, so /api/chat always uses it.
+// The provider layer owns the wire format, retries and failover; once a step
+// fails over, the remaining steps stay on the provider that answered.
 import type { ChatStreamEvent } from '@/lib/chat/protocol';
-import { createSseParser } from '@/lib/sse';
-import { inceptionFetch } from '@/lib/server/inception';
+import { fromLegacyRequest, streamModelStep } from '@/lib/ai/model-client';
+import type { ModelDelta, ProviderId, WireTool } from '@/lib/ai/types';
 import type { MessageUsage, SourceRef } from '@/lib/types';
 import type { AgentMessage, AgentTool, ApprovalContext } from './types';
 
@@ -72,41 +74,23 @@ export interface RunAgentResult {
   outOfTime: boolean;
 }
 
+/** A complete tool call from one model step (same shape as lib/ai ToolCall). */
 export interface StreamedCall {
   id: string;
   name: string;
   args: string;
 }
 
-interface UpstreamChunk {
-  choices?: {
-    delta?: {
-      content?: string | null;
-      tool_calls?: { index?: number; id?: string | null; function?: { name?: string | null; arguments?: string | null } }[];
-    };
-    finish_reason?: string | null;
-    diffusion_meta?: { diffusion_progress?: number };
-  }[];
-  diffusion_meta?: { diffusion_progress?: number };
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    prompt_tokens_details?: { cached_tokens?: number };
-    completion_tokens_details?: { reasoning_tokens?: number };
-  };
-  server_timing?: { server_latency_ms?: number };
-  warning?: string | null;
-  error?: unknown;
+function addInto(total: MessageUsage, u: MessageUsage): void {
+  total.promptTokens += u.promptTokens;
+  total.completionTokens += u.completionTokens;
+  total.reasoningTokens = (total.reasoningTokens ?? 0) + (u.reasoningTokens ?? 0);
+  total.cachedTokens = (total.cachedTokens ?? 0) + (u.cachedTokens ?? 0);
+  total.serverLatencyMs = (total.serverLatencyMs ?? 0) + (u.serverLatencyMs ?? 0);
 }
 
 function truncate(s: string, n: number): string {
   return s.length > n ? s.slice(0, n) + `\n…[truncated ${s.length - n} chars]` : s;
-}
-
-function errorText(err: unknown): string {
-  if (typeof err === 'string') return err;
-  const m = (err as { message?: unknown })?.message;
-  return typeof m === 'string' ? m : 'The model returned an error.';
 }
 
 /** Run the agent loop, emitting protocol events. Resolves when finished. */
@@ -124,6 +108,14 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
   let outOfTime = false;
   const pause = () => {
     paused = true;
+  };
+  const base = fromLegacyRequest(opts.request);
+  let sticky: { provider: ProviderId; model: string } | undefined;
+  const forward = (d: ModelDelta) => {
+    if (d.type === 'text') emit({ t: 'text', v: d.v });
+    else if (d.type === 'frame') emit({ t: 'frame', v: d.v, p: d.p });
+    else if (d.type === 'warning') emit({ t: 'warning', message: d.message });
+    else if (d.type === 'error') emit({ t: 'error', message: d.message });
   };
 
   // Resume: run what the user approved, tell the model what happened.
@@ -159,92 +151,26 @@ export async function runAgent(opts: RunAgentOptions): Promise<RunAgentResult> {
       const next = opts.prepareMessages(messages, step);
       if (next !== messages) messages.splice(0, messages.length, ...next);
     }
-    const body: Record<string, unknown> = {
-      ...opts.request,
+    const wireTools: WireTool[] | undefined = tools.length
+      ? tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
+      : undefined;
+    const result = await streamModelStep({
+      ...base,
+      ...(sticky ? { model: sticky.model, provider: sticky.provider } : {}),
       messages,
-      stream: true,
-      stream_options: { include_usage: true },
-    };
-    if (diffusing) body.diffusing = true;
-    if (tools.length) {
-      body.tools = tools.map((t) => ({
-        type: 'function',
-        function: { name: t.name, description: t.description, parameters: t.parameters },
-      }));
-      body.tool_choice = lastStep ? 'none' : 'auto';
-    }
-
-    const res = await inceptionFetch('/chat/completions', body, signal);
-    const calls: StreamedCall[] = [];
-    const byIndex = new Map<number, StreamedCall>();
-    let stepText = '';
-    let stepFinish: string | null = null;
-
-    const parser = createSseParser((data) => {
-      if (data === '[DONE]') return;
-      let chunk: UpstreamChunk;
-      try {
-        chunk = JSON.parse(data);
-      } catch {
-        return;
-      }
-      if (chunk.error) {
-        emit({ t: 'error', message: errorText(chunk.error) });
-        return;
-      }
-      if (typeof chunk.warning === 'string' && chunk.warning) emit({ t: 'warning', message: chunk.warning });
-      for (const choice of chunk.choices ?? []) {
-        const delta = choice.delta;
-        const content = delta?.content;
-        if (typeof content === 'string' && content !== '') {
-          if (diffusing) {
-            stepText = content;
-            const p = Number(chunk.diffusion_meta?.diffusion_progress ?? choice.diffusion_meta?.diffusion_progress ?? 0);
-            emit({ t: 'frame', v: content, p: Number.isFinite(p) ? p : 0 });
-          } else {
-            stepText += content;
-            emit({ t: 'text', v: content });
-          }
-        }
-        for (const tc of delta?.tool_calls ?? []) {
-          const idx = tc.index ?? calls.length;
-          let call = byIndex.get(idx);
-          // A new id at a known index means a new call (defensive: some
-          // non-streamed responses reuse index 0).
-          if (!call || (tc.id && call.id && tc.id !== call.id)) {
-            call = { id: tc.id || `call_${step}_${calls.length}`, name: '', args: '' };
-            byIndex.set(idx, call);
-            calls.push(call);
-          }
-          if (tc.function?.name) call.name += tc.function.name;
-          if (tc.function?.arguments) call.args += tc.function.arguments;
-        }
-        if (choice.finish_reason) stepFinish = choice.finish_reason;
-      }
-      if (chunk.usage) {
-        const u = chunk.usage;
-        usage.promptTokens += u.prompt_tokens ?? 0;
-        usage.completionTokens += u.completion_tokens ?? 0;
-        usage.reasoningTokens! += u.completion_tokens_details?.reasoning_tokens ?? 0;
-        usage.cachedTokens! += u.prompt_tokens_details?.cached_tokens ?? 0;
-        usage.serverLatencyMs! += chunk.server_timing?.server_latency_ms ?? 0;
-      }
+      tools: wireTools,
+      toolChoice: wireTools ? (lastStep ? 'none' : 'auto') : undefined,
+      diffusing,
+      signal,
+      onDelta: forward,
     });
-
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        parser.push(decoder.decode(value, { stream: true }));
-      }
-      parser.push(decoder.decode());
-      parser.end();
-    } finally {
-      reader.releaseLock();
-    }
-    finishReason = stepFinish;
+    // Later steps run where this one ran: after a failover the history (tool
+    // call ids) belongs to that provider, and a substitution note is shown once.
+    sticky = { provider: result.provider, model: result.model };
+    addInto(usage, result.usage);
+    const calls = result.toolCalls;
+    const stepText = result.text;
+    finishReason = result.finishReason;
     lastText = stepText;
 
     // Tool calls are detected by presence, not finish_reason (Mercury can

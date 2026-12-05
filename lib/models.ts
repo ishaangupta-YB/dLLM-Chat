@@ -1,11 +1,20 @@
-// Model registry. Source: docs.inceptionlabs.ai (models, reasoning-efforts,
-// streaming) verified against live /v1/models on 2026-11-24.
+// Chat model menu. Built from the provider-layer registry (lib/ai/registry.ts),
+// which holds capabilities, prices and effort mappings for every model.
+// Isomorphic: imported by the UI and by the routes.
+import type { ProviderId } from './ai/types';
+import { MODEL_REGISTRY } from './ai/registry';
 import type { ChatModelId, ReasoningEffort } from './types';
 
 export interface ModelInfo {
   id: ChatModelId;
   name: string;
   description: string;
+  /** Who serves it. The server may substitute a model when a provider is not configured. */
+  provider: ProviderId;
+  /** Diffusion view ("diffusing" mode) is available. Hide/ignore the toggle when false. */
+  supportsDiffusion: boolean;
+  /** Efforts the model distinguishes; others are mapped (e.g. instant → low) or ignored. */
+  efforts: readonly ReasoningEffort[];
   contextWindow: number;
   maxOutputTokens: number;
   /** Default output budget we send. Covers visible text plus reasoning tokens. */
@@ -13,33 +22,18 @@ export interface ModelInfo {
   badge?: string;
 }
 
-export const CHAT_MODELS: readonly ModelInfo[] = [
-  {
-    id: 'mercury-3',
-    name: 'Mercury 3',
-    description: 'Newest diffusion LLM. 1M context, adjustable reasoning.',
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    defaultMaxTokens: 16_384,
-    badge: 'New',
-  },
-  {
-    id: 'mercury-2.5',
-    name: 'Mercury 2.5',
-    description: 'Previous generation. 260K context.',
-    contextWindow: 260_000,
-    maxOutputTokens: 65_536,
-    defaultMaxTokens: 16_384,
-  },
-  {
-    id: 'mercury-2',
-    name: 'Mercury 2',
-    description: 'Previous generation. 128K context.',
-    contextWindow: 128_000,
-    maxOutputTokens: 50_000,
-    defaultMaxTokens: 16_384,
-  },
-] as const;
+export const CHAT_MODELS: readonly ModelInfo[] = MODEL_REGISTRY.filter((m) => m.chat).map((m) => ({
+  id: m.id as ChatModelId,
+  name: m.name,
+  description: m.description,
+  provider: m.caps.provider,
+  supportsDiffusion: m.caps.diffusion,
+  efforts: m.caps.efforts,
+  contextWindow: m.caps.contextWindow,
+  maxOutputTokens: m.caps.maxOutputTokens,
+  defaultMaxTokens: m.defaultMaxTokens,
+  ...(m.badge ? { badge: m.badge } : {}),
+}));
 
 export const DEFAULT_MODEL: ChatModelId = 'mercury-3';
 

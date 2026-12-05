@@ -2,7 +2,8 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { guard, jsonError, readJson } from '@/lib/server/guard';
-import { inceptionFetch, UpstreamError } from '@/lib/server/inception';
+import { completeJson } from '@/lib/ai/model-client';
+import { UpstreamError } from '@/lib/ai/errors';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,17 @@ const BodySchema = z.object({
 const PROMPT = `You name chat conversations. Given the user's first message and the start of the assistant's reply, write a short, specific title for the conversation.
 Rules: 2 to 6 words, Title Case, no quotes, no trailing punctuation, no emojis, do not start with "Chat" or "Conversation". Use the user's language.`;
 
-/** Generates a conversation title with Mercury structured outputs (json_schema). */
+const TITLE_SCHEMA = {
+  type: 'object',
+  properties: { title: { type: 'string', description: '2 to 6 word title' } },
+  required: ['title'],
+  additionalProperties: false,
+};
+
+/**
+ * Generates a conversation title with structured output through the provider
+ * layer (Mercury primary, Cloudflare fallback; small "decision" model).
+ */
 export async function POST(req: NextRequest) {
   const blocked = guard(req, 'title', 30);
   if (blocked) return blocked;
@@ -24,12 +35,12 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return jsonError('Invalid request.', 400, 'bad_request');
 
   try {
-    const res = await inceptionFetch(
-      '/chat/completions',
+    const r = await completeJson<{ title?: unknown }>(
       {
-        model: 'mercury-3',
-        reasoning_effort: 'instant',
-        max_completion_tokens: 200,
+        role: 'decision',
+        effort: 'instant',
+        // Mercury needed 200 at "instant"; reasoning models pay reasoning tokens from this budget first.
+        maxCompletionTokens: 512,
         messages: [
           { role: 'system', content: PROMPT },
           {
@@ -37,31 +48,15 @@ export async function POST(req: NextRequest) {
             content: `User message:\n"""\n${parsed.data.user}\n"""\n\nAssistant reply (start):\n"""\n${parsed.data.assistant}\n"""`,
           },
         ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'conversation_title',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: { title: { type: 'string', description: '2 to 6 word title' } },
-              required: ['title'],
-              additionalProperties: false,
-            },
-          },
-        },
+        signal: req.signal,
       },
-      req.signal,
-      10_000,
-    );
-    const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
-    const text = data.choices?.[0]?.message?.content ?? '';
-    let title = '';
-    try {
-      title = String((JSON.parse(text) as { title?: unknown }).title ?? '');
-    } catch {
-      title = text;
-    }
+      { name: 'conversation_title', schema: TITLE_SCHEMA },
+    ).catch((err) => {
+      // A reply that is not JSON is still usable as a plain title.
+      if (err instanceof UpstreamError && err.code === 'invalid_json') return null;
+      throw err;
+    });
+    let title = r ? String(r.json.title ?? '') : '';
     title = title
       .replace(/["“”'`]/g, '')
       .replace(/[.!?:;,]+$/, '')

@@ -1,6 +1,14 @@
 // Shared domain types. Safe to import from both client and server code.
 
-export type ChatModelId = 'mercury-3' | 'mercury-2.5' | 'mercury-2';
+export type ChatModelId =
+  | 'mercury-3'
+  | 'mercury-2.5'
+  | 'mercury-2'
+  // Cloudflare Workers AI (lib/ai/registry.ts). WS-A widened this for the provider layer.
+  | '@cf/openai/gpt-oss-120b'
+  | '@cf/openai/gpt-oss-20b'
+  | '@cf/zai-org/glm-5.3'
+  | '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 /** How the response is rendered while it arrives. */
 export type ResponseMode = 'streaming' | 'diffusing';
