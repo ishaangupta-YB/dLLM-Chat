@@ -1,0 +1,24 @@
+{
+  "name": "smoke",
+  "licence": "owned (synthetic)",
+  "docs": [
+    { "name": "handbook.md", "mime": "text/markdown", "path": "../corpora/smoke/handbook.md" },
+    { "name": "product-spec.md", "mime": "text/markdown", "path": "../corpora/smoke/product-spec.md" },
+    { "name": "meeting-notes.txt", "mime": "text/plain", "path": "../corpora/smoke/meeting-notes.txt" },
+    { "name": "security-policy.html", "mime": "text/html", "path": "../corpora/smoke/security-policy.html" }
+  ],
+  "items": [
+    { "id": "smoke-01", "question": "How many days of paid annual leave do full-time employees get?", "answers": ["27 days", "27"], "evidence": ["Full-time employees receive 27 days of paid annual leave per calendar year"], "tags": ["single_fact"] },
+    { "id": "smoke-02", "question": "What is the payload of the Atlas-7?", "answers": ["1450 kg", "1,450 kg"], "evidence": ["| Payload | 1,450 kg |"], "tags": ["single_fact", "table"] },
+    { "id": "smoke-03", "question": "When is the Rotterdam pilot planned to go live?", "answers": ["3 November 2026"], "evidence": ["go-live is planned for 3 November 2026"], "tags": ["single_fact"] },
+    { "id": "smoke-04", "question": "How long does it take to charge an Atlas-7 from 10% to 90%?", "answers": ["95 minutes"], "evidence": ["| Charge time | 95 minutes from 10% to 90% |"], "tags": ["single_fact", "table"] },
+    { "id": "smoke-05", "question": "What is the list price for the 12 robots in the Rotterdam pilot, before fleet software?", "answers": ["1,008,000 USD", "1008000 USD", "$1,008,000", "1.008 million"], "evidence": ["The list price is 84,000 USD per unit.", "covering 12 robots and integration"], "tags": ["multi_hop", "arithmetic"] },
+    { "id": "smoke-06", "question": "Who owns the WMS integration for the pilot, and what is their role?", "answers": ["Tomasz Wolski"], "evidence": ["Tomasz owns the integration with the customer's WMS", "Tomasz Wolski (Head of Engineering)"], "tags": ["multi_hop"] },
+    { "id": "smoke-07", "question": "Within how much time must a suspected security incident be reported?", "answers": ["1 hour", "one hour"], "evidence": ["within 1 hour of discovery"], "tags": ["single_fact", "html"] },
+    { "id": "smoke-08", "question": "What is the minimum password length?", "answers": ["14 characters", "14"], "evidence": ["Passwords must be at least 14 characters"], "tags": ["single_fact", "adversarial"] },
+    { "id": "smoke-09", "question": "What safety standard is Atlas-7 certified to?", "answers": ["ISO 3691-4"], "evidence": ["Atlas-7 is certified to ISO 3691-4."], "tags": ["single_fact"] },
+    { "id": "smoke-10", "question": "What is the daily meal allowance when travelling, and is a receipt needed for a 30 EUR taxi?", "answers": ["65 EUR"], "evidence": ["Meals while travelling are reimbursed up to 65 EUR per day.", "Receipts are required for any single expense above 25 EUR."], "tags": ["multi_hop"] },
+    { "id": "smoke-11", "question": "What is the company's policy on remote work from abroad?", "answers": [], "unanswerable": true, "tags": ["unanswerable"] },
+    { "id": "smoke-12", "question": "What is the battery capacity of the Atlas-5?", "answers": [], "unanswerable": true, "tags": ["unanswerable", "distractor"] }
+  ]
+}

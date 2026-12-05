@@ -1,0 +1,15 @@
+Q3 planning meeting, 14 August 2026
+Attendees: Priya Raman (VP Operations), Tomasz Wolski (Head of Engineering), Lena Ortiz (Finance)
+
+Decisions
+- The Rotterdam pilot moves to Atlas-7; go-live is planned for 3 November 2026.
+- Lena approved a budget of 1.2 million EUR for the pilot, covering 12 robots and integration.
+- Tomasz owns the integration with the customer's WMS; weekly status every Tuesday.
+
+Risks
+- Charging infrastructure at Rotterdam is delayed; electrician availability is the bottleneck.
+- If go-live slips beyond 1 December 2026 the customer may invoke the penalty clause.
+
+Action items
+- Priya: confirm site survey date with the customer by 21 August.
+- Lena: model the penalty exposure.
