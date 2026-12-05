@@ -76,6 +76,8 @@ describe('scoreItem', () => {
     const abstain = result({ answer: 'The documents do not mention this.', status: 'abstained', citations: [] });
     expect(scoreItem({ ...item, answers: [], unanswerable: true }, abstain)).toMatchObject({ correct: true, grounded: true });
     expect(scoreItem(item, abstain).correct).toBe(false);
+    const contain = result({ answer: 'The company documents do not contain a policy on remote work [1].', status: 'partial' });
+    expect(scoreItem({ ...item, answers: [], unanswerable: true }, contain).abstained).toBe(true);
   });
 });
 
@@ -102,5 +104,8 @@ describe('replay keys', async () => {
     expect(canonicalJson({ b: 1, a: [1, { d: 2, c: 3 }], u: undefined })).toBe('{"a":[1,{"c":3,"d":2}],"b":1}');
     expect(replayKey('/api/kb/call', '{"a":1,"b":2}')).toBe(replayKey('/api/kb/call', '{"b":2,"a":1}'));
     expect(replayKey('/api/kb/call', '{"a":1}')).not.toBe(replayKey('/api/kb/step', '{"a":1}'));
+    // Elapsed seconds in the agent's turn footer do not change the key.
+    const body = (t: string) => JSON.stringify({ m: `[turn 2/10 · ${t} s · calls 1/40 · egress 1k/120k]` });
+    expect(replayKey('/api/kb/step', body('3.4'))).toBe(replayKey('/api/kb/step', body('12.0')));
   });
 });

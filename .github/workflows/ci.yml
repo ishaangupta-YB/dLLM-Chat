@@ -23,6 +23,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Recorded Mercury baseline replayed offline: no API calls, fails below 90% grounded.
+      - run: npm run eval:replay
       - run: npm run build
 
   e2e:

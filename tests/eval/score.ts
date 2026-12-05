@@ -50,7 +50,7 @@ export function evidenceF1(cited: readonly string[], gold: readonly string[]): n
   return (2 * precision * recall) / (precision + recall);
 }
 
-const ABSTAIN = /\b(not (found|stated|mentioned|in the (documents?|sources?))|no (information|mention|evidence)|cannot (find|answer|determine)|can't (find|answer)|unable to (find|answer|determine)|doesn't (say|mention)|does not (say|mention|contain))\b/i;
+const ABSTAIN = /\b(not (found|stated|specified|mentioned|covered|addressed|in the (documents?|sources?|library))|no (information|mention|evidence|policy|data|details?) (on|about|regarding|for|of)|cannot (find|answer|determine)|can't (find|answer)|couldn't find|could not find|unable to (find|answer|determine)|(do|does|did) not (say|mention|contain|include|cover|address|state|specify|describe|provide))\b/i;
 
 export function isAbstention(r: EvalResult): boolean {
   return r.status === 'abstained' || r.status === 'refused' || ABSTAIN.test(r.answer);

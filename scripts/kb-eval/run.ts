@@ -2,7 +2,7 @@
 // set: in-memory store → real ingestion → real KbService → runKbAgent, with
 // the model reached through the app's /api/kb/* routes (a running server).
 //
-//   npx tsx scripts/kb-eval/run.ts --set tests/eval/sets/smoke.json \
+//   npx vite-node --config vitest.config.ts scripts/kb-eval/run.ts -- --set tests/eval/sets/smoke.json \
 //       --mode record|replay|live --base http://localhost:3000 \
 //       [--model mercury-3] [--provider mercury] [--effort low] [--profile lookup]
 //       [--repeat 1] [--only smoke-01,smoke-02] [--egress snippets]
@@ -40,6 +40,8 @@ async function main() {
   const egressMode = arg('egress', 'snippets') as EgressMode;
   const repeat = Math.max(1, Number(arg('repeat', '1')));
   const only = arg('only')?.split(',').filter(Boolean);
+  /** Exit 1 when grounded accuracy falls below this (CI regression gate). */
+  const minGrounded = arg('min-grounded') ? Number(arg('min-grounded')) : undefined;
 
   const set = JSON.parse(readFileSync(setPath, 'utf8')) as EvalSet;
   const store = createMemoryStore();
@@ -50,7 +52,10 @@ async function main() {
   for (const d of set.docs) {
     const text = d.text ?? readFileSync(path.resolve(path.dirname(setPath), d.path!), 'utf8');
     const bytes = new TextEncoder().encode(text);
-    const rec = await ingestFile(store, { name: d.name, mime: d.mime, bytes: bytes.buffer as ArrayBuffer }, collectionId, {});
+    const rec = await ingestFile(store, { name: d.name, mime: d.mime, bytes: bytes.buffer as ArrayBuffer }, collectionId, {
+      // Content-derived ids keep request bodies identical across runs, so replay hits.
+      docId: (sha) => `d${sha.slice(0, 11)}`,
+    });
     if (rec.status !== 'ready') throw new Error(`ingest failed for ${d.name}: ${rec.error ?? rec.status}`);
     const canon = await store.getCanon(rec.id);
     docTexts.set(d.name, canon?.text ?? '');
@@ -60,9 +65,9 @@ async function main() {
 
   const sha = execSync('git rev-parse --short HEAD').toString().trim();
   const tag = `${provider ?? 'default'}-${model.replace(/[^a-z0-9.-]+/gi, '_')}-${effort}`;
-  const outDir = path.resolve('runs', `${new Date().toISOString().slice(0, 10)}-${sha}-${tag}-${set.name}`);
+  const outDir = path.resolve('runs', `${new Date().toISOString().slice(0, 10)}-${sha}-${tag}-${set.name}-${mode}`);
   mkdirSync(outDir, { recursive: true });
-  const recordings = path.resolve('tests/eval/recordings', set.name, tag);
+  const recordings = process.env.REC_DIR ?? process.env.REC_DIR ?? path.resolve('tests/eval/recordings', set.name, tag);
 
   const items = set.items.filter((it) => !only || only.includes(it.id));
   const results: EvalResult[] = [];
@@ -149,6 +154,10 @@ async function main() {
   ].join('\n');
   writeFileSync(path.join(outDir, 'summary.md'), md + '\n');
   console.log(`\n${md}\n\nwrote ${outDir}`);
+  if (minGrounded !== undefined && !(summary.groundedAccuracy >= minGrounded)) {
+    console.error(`grounded accuracy ${summary.groundedAccuracy} is below --min-grounded ${minGrounded}`);
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

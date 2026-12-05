@@ -19,7 +19,16 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/**
+ * Volatile request content that must not change the key: the agent's per-turn
+ * footer carries elapsed wall-clock seconds ("[turn 2/10 · 3.4 s · ...]").
+ */
+export function stableBody(body: string): string {
+  return body.replace(/(\[turn \d+\/\d+ · )\d+(?:\.\d+)? s( ·)/g, '$1_ s$2');
+}
+
 export function replayKey(route: string, body: string): string {
+  body = stableBody(body);
   let parsed: unknown = body;
   try {
     parsed = JSON.parse(body);
@@ -64,7 +73,7 @@ export function createReplayFetch(opts: ReplayFetchOptions): typeof fetch {
     if (mode === 'live') return res;
     const text = await res.text();
     const contentType = res.headers.get('content-type') ?? 'application/json';
-    writeFileSync(file, JSON.stringify({ route, status: res.status, contentType, body: text }));
+    writeFileSync(file, JSON.stringify({ route, request: body, status: res.status, contentType, body: text }));
     return new Response(text, { status: res.status, headers: { 'content-type': contentType } });
   }) as typeof fetch;
 }

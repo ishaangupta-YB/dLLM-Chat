@@ -37,6 +37,8 @@ export interface IngestOptions {
   parsers?: Partial<Record<DocFormat, Parser>>;
   maxBytes?: number;
   now?: () => number;
+  /** Deterministic doc id from the content hash (evaluation record/replay). Default: random. */
+  docId?: (sha256: string, file: IngestFile) => DocId;
 }
 
 export class IngestError extends Error {
@@ -95,7 +97,7 @@ export async function ingestFile(store: KbStore, file: IngestFile, collectionId:
     const max = opts.maxBytes ?? MAX_INGEST_BYTES;
     const t = now();
     const rec: KbDocRecord = {
-      id: existing?.id ?? newDocId(),
+      id: existing?.id ?? opts.docId?.(sha, file) ?? newDocId(),
       collectionId,
       name: file.name,
       mime: decision.ok ? (file.mime && file.mime !== 'application/octet-stream' ? file.mime : decision.mime) : file.mime || 'application/octet-stream',

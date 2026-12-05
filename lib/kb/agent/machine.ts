@@ -13,6 +13,7 @@
 // Every event is appended to the run log before the agent acts on it;
 // every external call is cached by stepId so a resumed run replays without
 // re-issuing calls. egressMode 'local' makes no model calls at all.
+import { getModelSpec } from '@/lib/ai/registry';
 import type { ProviderId } from '@/lib/ai/types';
 import type { ReasoningEffort } from '@/lib/types';
 import {
@@ -220,7 +221,10 @@ export class KbAgentMachine {
       this.ctl.abort(new Error('hard wall-clock limit'));
     }, Math.round(budgets.wallclockMs * 1.5));
     try {
-      const ledger = new BudgetLedger(budgets, { now, maxTokens: o.maxTokens });
+      // Cost meter: priced at the root model's rates (sub-calls and decisions
+      // usually run on the same or a cheaper model, so this is an upper bound).
+      const price = getModelSpec(o.model)?.caps;
+      const ledger = new BudgetLedger(budgets, { now, maxTokens: o.maxTokens, priceIn: price?.priceIn, priceOut: price?.priceOut });
       const egress = new EgressLedger({ runId: o.runId, now, sink: o.egressSink });
       egress.onRecord((r) => this.emit({ t: 'egress', chars: r.chars, purpose: r.purpose, docIds: r.docIds, at: r.at }));
       const redactor = new PiiRedactor(o.redactPii !== false);
