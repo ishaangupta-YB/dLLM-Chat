@@ -66,6 +66,12 @@ describe('citation markers', () => {
     expect(md).toBe('X [1](#kb-cite-1) Y  `[c1]`\n```\n[c2]\n```');
   });
 
+  it('turns verified display numbers ("[1]") into chips and keeps other bracketed numbers', () => {
+    expect(citationsToMarkdown('Payload is 1,450 kg. [1] Owner is Tomasz. [2] See [2021] and [7].', [cite(1), cite(2)])).toBe(
+      'Payload is 1,450 kg. [1](#kb-cite-1) Owner is Tomasz. [2](#kb-cite-2) See [2021] and [7].',
+    );
+  });
+
   it('shows plain escaped numbers while streaming (no chips)', () => {
     expect(citationsToMarkdown('X [c1] Y [c2', [cite(1)], { streaming: true })).toBe('X \\[1\\] Y ');
   });

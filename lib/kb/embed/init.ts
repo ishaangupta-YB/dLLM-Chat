@@ -22,8 +22,18 @@ export function envEmbedDefaults(): Required<Pick<EmbedInitOptions, 'tier'>> & P
   return {
     tier: tierPreferenceFromEnv(env.NEXT_PUBLIC_KB_EMBED),
     modelBase: env.NEXT_PUBLIC_KB_MODEL_BASE || undefined,
-    ortWasmBase: env.NEXT_PUBLIC_KB_ORT_WASM_BASE || undefined,
+    ortWasmBase: env.NEXT_PUBLIC_KB_ORT_WASM_BASE || defaultOrtWasmBase(),
   };
+}
+
+/**
+ * Browser default: the same-origin copy in public/ort (scripts/copy-ort.mjs).
+ * From a CDN, ORT imports its .mjs via a blob: URL, which the CSP blocks.
+ * Under Node there is no default (onnxruntime-node needs none).
+ */
+export function defaultOrtWasmBase(): string | undefined {
+  const loc = (globalThis as { location?: { origin?: string } }).location;
+  return loc?.origin && loc.origin !== 'null' ? `${loc.origin}/ort/` : undefined;
 }
 
 export async function initEmbedder(

@@ -51,3 +51,6 @@ claude.md
 # KB evaluation caches and run outputs
 tests/eval/.cache/
 runs/
+
+# onnxruntime-web runtime copied by scripts/copy-ort.mjs
+/public/ort/

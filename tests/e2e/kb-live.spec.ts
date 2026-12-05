@@ -89,7 +89,7 @@ test.describe('knowledge base, live model @live', () => {
     await sendMessage(page, 'According to the scanned annual report, what revenue does it describe?');
     await waitForIdle(page, 180_000);
     const a2 = lastAssistant(page);
-    await expect(a2).toContainText(/100 thousand/);
+    await expect(a2).toContainText(/100 thousand|\$?100,000/);
     await expect(a2.getByTestId('kb-citation-chip').first()).toBeVisible();
     if (shots) await page.screenshot({ path: `${shots}/live-4-ocr-answer.png` });
 

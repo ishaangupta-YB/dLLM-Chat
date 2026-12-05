@@ -149,9 +149,13 @@ export function citationsToMarkdown(text: string, citations: Pick<KbCitation, 'n
   return pieces
     .map((piece, i) => {
       if (i % 2 === 1) return piece;
-      return parseCitationMarkers(piece, { streaming: opts.streaming && i === pieces.length - 1 })
+      // Final answers carry display numbers ("[1]", renumbered by verification);
+      // the agent's raw tokens are "[c1]". Both become chips.
+      return parseCitationMarkers(piece, { streaming: opts.streaming && i === pieces.length - 1, bareNumbers: true })
         .map((p) => {
           if (p.type === 'text') return p.text;
+          // A bare "[2021]" that is not a citation stays as written.
+          if (!/^\[c/i.test(p.raw) && !p.ns.some((n) => known.has(n))) return p.raw;
           return p.ns
             .map((n) => {
               if (known.has(n) && !opts.streaming) return `[${n}](${CITE_HREF_PREFIX}${n})`;
