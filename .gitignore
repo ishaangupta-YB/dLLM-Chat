@@ -47,3 +47,7 @@ claude.md
 
 # agent worktrees
 .claude/worktrees/
+
+# KB evaluation caches and run outputs
+tests/eval/.cache/
+runs/
