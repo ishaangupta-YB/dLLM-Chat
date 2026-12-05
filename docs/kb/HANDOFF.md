@@ -38,3 +38,37 @@ Newest entries at the bottom. Each workstream appends: what landed (files), how 
 - Real arctic-xs, 1,834 repo chunks (~500 chars): 37–40 chunks/s on CPU (q8), query embed 2–4 ms. Recall@10 of binary+int8 vs exact float: 0.85 at 3 %, 0.90 at 5 %, 0.95 at 10 % (Hamming pre-scan was 0.74 at 3 %, hence the asymmetric scan). Clustered synthetic data: ≥0.95. Isotropic random data needs about 20–25 % rescoring.
 
 **Open issues.** Browser numbers (WASM/WebGPU chunks/s) have not been measured; the KB worker has not been run in a real browser (nested worker plus Turbopack `new URL` should work but is untested). Embedder failure is sticky for the session (no retry until a new service starts). A doc's vectors are added only once the whole doc is embedded. `embedding` status set by ingestion is flipped to `ready` by the service after vectors exist.
+
+## 2026-12-05 WS-A: provider layer + KB server routes
+**Landed** (commits d192e80..591839b):
+- `lib/ai/registry.ts` (capabilities, prices, effort maps; Mercury 3/2.5/2, `@cf/openai/gpt-oss-120b|20b`, `@cf/zai-org/glm-5.3`, `@cf/meta/llama-3.3-70b-instruct-fp8-fast`), `config.ts` (env), `errors.ts` (shared `UpstreamError`, re-exported by `lib/server/inception.ts`), `http.ts`, `retry.ts`, `json.ts`.
+- `lib/ai/providers/{openai-sse,mercury,openai-compatible,cloudflare,extras}.ts`: shared SSE→`ModelDelta` parser (Mercury index-0 reuse renumbered, frames, `reasoning_content`/`reasoning` dropped, error/warning chunks), non-streamed parser keyed by id, Cloudflare envelope unwrap; Workers AI json_schema runs non-streamed and degrades json_schema → json_object → prompted JSON on "JSON Mode couldn't be met".
+- `lib/ai/model-client.ts`, `lib/ai/decision.ts`, `lib/server/kb-guard.ts`, `app/api/kb/{step,call}/route.ts` (nodejs, maxDuration 60).
+- `runAgent` streams via `streamModelStep` (sticks to the provider that answered). Title route uses `completeJson` (decision model); FIM stays Mercury-only and answers `503 fim_unavailable` (Retry-After 60) when Mercury is unconfigured, gone or down.
+- `.env.example`: `MODEL_PROVIDER`, `FALLBACK_PROVIDER`, `CLOUDFLARE_ACCOUNT_ID|API_TOKEN|BASE_URL|MODEL|DECISION_MODEL`.
+
+**Signatures** (server-only):
+- `getProvider(id?: ProviderId): ModelProvider`; `resolveModel(modelId?, {provider?, role?: 'chat'|'decision'}): {provider, model, spec, note?}`
+- `streamModelStep(req: StepRequest): Promise<StepResult>`; `StepRequest = Omit<ChatRequest,'model'> & {model?, provider?, role?, failover? = true, onDelta?(d: ModelDelta), extra?}`; `StepResult = CompletionResult & {provider, model, failedOver}`
+- `completeChat(req: Omit<StepRequest,'onDelta'|'diffusing'>): Promise<StepResult>`; `completeJson<T>(req, {schema?, name?, validate?}): Promise<StepResult & {json: T}>` (zod via `z.fromJSONSchema`, one repair, else `UpstreamError(502,'invalid_json')`)
+- `getDecisionProvider(provider?: ProviderId): DecisionProvider`; `new DecideAdapter({headersTimeoutMs?})`, `new ChatJsonAdapter({provider?, model?, maxCompletionTokens?})`
+- Reliability: retry 408/429/5xx/network, full jitter base 500 ms cap 8 s, 3 attempts (Retry-After honoured); failover only before output, on network/5xx/404/410/missing creds/Mercury shutdown signals (auth errors after 2026-12-28); failed provider skipped 30 s (transient) / 10 min (gone), per instance. Bodies never logged.
+
+**Contract notes** (no contract file changed):
+- `lib/types.ts` `ChatModelId` widened with the four `@cf/...` ids (coordinator-owned file; minimal edit).
+- `ModelInfo` (lib/models.ts) gains `provider`, `supportsDiffusion`, `efforts`. **WS-E:** hide/disable the diffusion toggle when `!getModel(model)?.supportsDiffusion` (server ignores `diffusing` there anyway), and show only `efforts` (others are mapped, e.g. instant→low; Llama has none). GLM 5.3 has `badge: 'Paid plan'`.
+- `/api/kb/*` pre-stream failures: non-200 status + body `{t:'error', message, retryable}` (one JSON line). Step stream errors arrive as a final `{t:'error'}` line. `tool_call` events are emitted once per complete call, only for tool names offered in the request. Models must be registry ids (or the configured `CLOUDFLARE_MODEL`/`CLOUDFLARE_DECISION_MODEL`). Buckets per IP: step 20 burst / 2 s⁻¹, call 30 / 3 s⁻¹ (llm costs ceil(items/6)).
+- Decide extract returns **code-point** offsets; adapters convert to UTF-16 (contract) and re-check every span against `state`. `score` from Decide is 0-based; mapped to 1..levels (default 5).
+
+**Live results** (Mercury via proxy, `NODE_USE_ENV_PROXY=1 INCEPTION_API_KEY=proxy-injected`; Node fetch ignores HTTPS_PROXY without it):
+- `npx vite-node -c vitest.config.ts scripts/live-provider-check.ts`: 6/6 PASS (chat stream 0.8 s, diffusion 2 frames, 2 parallel tool calls finish=tool_calls, json_schema 0.3 s, Decide 4 types 0.65 s, chat-JSON decisions 0.56 s). Without keys: both providers SKIP, exit 0.
+- `npx vitest run --config tests/live/vitest.live.config.ts ai-provider`: 8 passed, 8 skipped (Cloudflare).
+- Decide shapes: noul `{noul}`; choice `{choice:"o0", probabilities:{o0..}, confidence}`; score `{score (0-based), legend:{"0":..}, probabilities:{"0":..}, confidence}`; extract `{spans:{field:[{text,start,end,confidence}]}, not_stated:{field}}`; usage `{input_tokens, output_tokens, cost}`. A cold Decide took ~59 s and once 504'd ("Decision service timed out") after 60 s; Decide timeout is 20 s and falls back to chat JSON.
+- Diffusion: the last frame usually has progress 1.0 but one run ended on a 0.0 frame; lock the canvas on `finish`, not on `p === 1`.
+
+**Tests**: `npx vitest run` → 886 passed, 2 skipped (55 files) incl. new `ai-sse` 13, `ai-model-client` 15, `ai-decision` 10, `kb-routes` 11. `npx tsc --noEmit -p .` clean for WS-A files; `npx eslint` clean on WS-A files.
+
+**Open issues**:
+- Cloudflare untested live (no credentials): verify `reasoning_effort` is honoured on `/ai/v1/chat/completions` for gpt-oss/GLM, whether `content: null` is accepted (we send `""`), usage reporting, and the exact JSON-mode error text. Llama 3.3 price (0.29/2.25 per M) and gpt-oss max output (32K) are from memory of the pricing pages: confirm.
+- Rate limits and provider health are per instance (in-memory).
+- `title` now makes a second (repair) call if the first reply is not JSON; `invalid_json` → 502 `empty` as before.
