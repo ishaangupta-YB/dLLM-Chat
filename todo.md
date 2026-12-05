@@ -20,13 +20,13 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [x] CI workflow `.github/workflows/ci.yml` (lint, typecheck, unit, build, KB e2e)
 - [x] Live Mercury access in the cloud env (proxy-injected key; run with `INCEPTION_API_KEY=proxy-injected`)
 
-## WS-A: provider layer + server routes (Phase 0 / 4 server half)
-- [ ] `lib/ai/providers/{mercury,cloudflare}.ts`, `lib/ai/registry.ts` (capabilities, prices, effort mapping), `lib/ai/model-client.ts` (primary + failover)
-- [ ] `lib/ai/decision.ts`: DecideAdapter (Mercury /v1/decisions), ChatJsonAdapter (strict JSON, verbalised confidence)
-- [ ] `runAgent` streams through the provider layer (chat, code, title, android unchanged in behaviour)
-- [ ] Cloudflare models selectable in the model menu (provider field in `lib/models.ts`)
-- [ ] `/api/kb/step`, `/api/kb/call`, `lib/server/kb-guard.ts` (origin, buckets, caps, allowlist, no body logs)
-- [ ] Unit + route tests; live smoke scripts gated on keys
+## WS-A: provider layer + server routes (Phase 0 / 4 server half) — done: 49 tests, live Mercury 6/6 + 8 live tests; Cloudflare stub-tested only (no creds)
+- [x] `lib/ai/providers/{mercury,cloudflare}.ts`, `lib/ai/registry.ts` (capabilities, prices, effort mapping), `lib/ai/model-client.ts` (primary + failover)
+- [x] `lib/ai/decision.ts`: DecideAdapter (Mercury /v1/decisions), ChatJsonAdapter (strict JSON, verbalised confidence)
+- [x] `runAgent` streams through the provider layer (chat, code, title, android unchanged in behaviour)
+- [x] Cloudflare models selectable in the model menu (provider field in `lib/models.ts`)
+- [x] `/api/kb/step`, `/api/kb/call`, `lib/server/kb-guard.ts` (origin, buckets, caps, allowlist, no body logs)
+- [x] Unit + route tests; live smoke scripts gated on keys
 
 ## WS-B: storage + ingestion (Phase 1, 3)
 - [ ] `lib/kb/store/{dexie,opfs,memory,persist}.ts` (KbStore)
@@ -35,11 +35,11 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [ ] Ingest pipeline: sha256 dedup, canon, chunk, BM25 segment, summary; worker + resumable queue + progress
 - [ ] Golden tests per format; browser check that ingestion makes no network requests (besides model files)
 
-## WS-C: retrieval service + embeddings (Phase 2)
-- [ ] `lib/kb/service/kb-service.ts` (KbService over KbStore; in-process + worker), outline, neighbors, read caps
-- [ ] `lib/kb/index/vectors.ts` (binary + int8 rescoring), `lib/kb/embed/*` (transformers.js v4, lazy, WebGPU/WASM)
-- [ ] Hybrid = RRF(bm25, semantic); semantic falls back to BM25 until ready
-- [ ] Ranking + perf tests
+## WS-C: retrieval service + embeddings (Phase 2) — done: BM25 10M tok 2.4 ms/query, 64 MB; vectors 100k×384 8.6 ms; arctic-embed-xs 37–40 chunks/s CPU, recall@10 0.90; browser run pending
+- [x] `lib/kb/service/kb-service.ts` (KbService over KbStore; in-process + worker), outline, neighbors, read caps
+- [x] `lib/kb/index/vectors.ts` (binary + int8 rescoring), `lib/kb/embed/*` (transformers.js v4, lazy, WebGPU/WASM)
+- [x] Hybrid = RRF(bm25, semantic); semantic falls back to BM25 until ready
+- [x] Ranking + perf tests
 
 ## WS-D: RLM runtime, harness, decisions, verification (Phase 4, 5, 6 logic)
 - [ ] QuickJS-WASM VM in a worker (memory/stack/CPU caps, frozen capabilities, no fetch/Date)
