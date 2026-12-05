@@ -100,14 +100,15 @@ export function kbHistory(messages: ChatMessage[]): { role: 'user' | 'assistant'
   }));
 }
 
-// WS-SEAM: switch to the real modules once lib/kb/agent/run.ts and lib/kb/rlm/gateway.ts land.
+/** The agent and its HTTP gateway, loaded on the first KB turn. Tests may inject `window.__kbTestAgent`. */
 async function loadAgent(): Promise<{
-  runKbAgent: (opts: import('../contracts').KbRunOptions) => Promise<KbRunView>;
+  runKbAgent: (opts: import('../contracts').KbRunOptions) => Promise<KbRunView | undefined>;
   createHttpGateway: () => import('../contracts').ModelGateway;
 }> {
   const hook = (globalThis as { __kbTestAgent?: Awaited<ReturnType<typeof loadAgent>> }).__kbTestAgent;
   if (hook) return hook;
-  throw new Error('The knowledge base agent is not available in this build yet.');
+  const [{ runKbAgent }, { createHttpGateway }] = await Promise.all([import('./run'), import('../rlm/gateway')]);
+  return { runKbAgent, createHttpGateway: () => createHttpGateway() };
 }
 
 type ModelMeta = { provider?: ProviderId; supportsDiffusion?: boolean };
