@@ -16,7 +16,11 @@ const csp = [
   // blob: lets PromptInput read attached files; ElevenLabs is called directly
   // from the browser with the user's own key.
   // https://*.e2b.app: taps and typing sent to the owner's Android device sandbox.
-  `connect-src 'self' blob: https://api.elevenlabs.io https://*.e2b.app${isDev ? ' ws: wss:' : ''}`,
+  // Knowledge base: embedding/OCR model files and the ONNX runtime WASM are
+  // fetched from Hugging Face and jsDelivr unless NEXT_PUBLIC_KB_MODEL_BASE /
+  // NEXT_PUBLIC_KB_ORT_WASM_BASE point at self-hosted copies. Document text
+  // never goes to these hosts (downloads only).
+  `connect-src 'self' blob: https://api.elevenlabs.io https://*.e2b.app https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net${isDev ? ' ws: wss:' : ''}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   // Live previews and desktop streams run on E2B sandbox hosts; 'self' keeps
