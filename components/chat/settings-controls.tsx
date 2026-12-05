@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { BrainIcon, ChevronDownIcon, CodeXmlIcon, WavesIcon, ZapIcon } from "lucide-react";
 import { PromptInputButton } from "@/components/ai-elements/prompt-input";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,8 @@ import { CHAT_MODELS, REASONING_EFFORTS, getModel, isChatModelId, isReasoningEff
 import { useChatStore } from "@/lib/store/chat-store";
 import type { ResponseMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const PROVIDER_GROUP: Record<string, string> = { mercury: "Mercury (diffusion)", cloudflare: "Cloudflare Workers AI" };
 
 export const MODE_COPY: Record<ResponseMode, { label: string; hint: string }> = {
   streaming: {
@@ -74,9 +76,12 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
         data-testid="model-menu"
         className="w-[min(18rem,calc(100vw-2rem))]"
       >
-        <DropdownMenuLabel className="text-muted-foreground text-xs">Model</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={model} onValueChange={(v) => isChatModelId(v) && setSettings({ model: v })}>
-          {CHAT_MODELS.map((m) => (
+          {CHAT_MODELS.map((m, i) => (
+            <Fragment key={m.id}>
+            {(i === 0 || CHAT_MODELS[i - 1].provider !== m.provider) && (
+              <DropdownMenuLabel className="text-muted-foreground text-xs">{PROVIDER_GROUP[m.provider] ?? "Model"}</DropdownMenuLabel>
+            )}
             <DropdownMenuRadioItem key={m.id} value={m.id} className="items-start py-2">
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex items-center gap-2 font-medium">
@@ -86,6 +91,7 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
                 <span className="text-muted-foreground text-xs">{m.description}</span>
               </span>
             </DropdownMenuRadioItem>
+            </Fragment>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
@@ -113,6 +119,9 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
 export const ResponseModeToggle = memo(function ResponseModeToggle({ className }: { className?: string }) {
   const mode = useChatStore((s) => s.settings.mode);
   const setSettings = useChatStore((s) => s.setSettings);
+  // Diffusion view exists only for diffusion models (Mercury); hide it for the others.
+  const diffusion = useChatStore((s) => getModel(s.settings.model)?.supportsDiffusion !== false);
+  if (!diffusion) return null;
 
   return (
     <div

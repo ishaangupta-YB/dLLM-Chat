@@ -25,6 +25,8 @@ import { useSandboxStore } from "@/lib/store/sandbox-store";
 import { getModel } from "@/lib/models";
 import type { ChatMessage } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { KbAnswer } from "@/components/kb/citation-chip";
+import { KbMessageFooter, KbMessageHeader } from "@/components/kb/kb-message";
 import { BrandMark } from "./brand-mark";
 import { DiffusionText } from "./diffusion-text";
 import { ModeIcon } from "./settings-controls";
@@ -48,6 +50,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   const diffusingLive = pending && message.mode === "diffusing";
   const toolCalls = message.toolCalls ?? [];
   const hasTools = toolCalls.length > 0;
+  const kb = message.kb;
 
   // Fade the final markdown in when a diffusion canvas resolves.
   const [wasDiffusing, setWasDiffusing] = useState(diffusingLive);
@@ -67,20 +70,25 @@ export const AssistantMessage = memo(function AssistantMessage({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {message.sandboxId && <LiveCard conversationId={conversationId} message={message} />}
         <MessageToolCalls message={message} />
+        {kb ? <KbMessageHeader view={kb} /> : null}
         {message.agentRuns?.length ? <AgentRuns message={message} /> : null}
         {pending && (hasTools || message.agentRuns?.length || message.sandboxId) ? (
           <RunActivity conversationId={conversationId} messageId={message.id} />
         ) : null}
         <MessageContent className="w-full overflow-visible text-[15px] leading-7">
           {pending && !message.content ? (
-            // While tools run, their own status rows show progress.
-            hasTools ? null : (
+            // While tools (or the KB agent) run, their own status rows show progress.
+            hasTools || kb ? null : (
               <Shimmer className="text-sm" duration={1.6}>
                 {message.mode === "diffusing" ? "Diffusing…" : "Thinking…"}
               </Shimmer>
             )
           ) : diffusingLive ? (
             <DiffusionText text={message.content} />
+          ) : kb ? (
+            <div className={cn("flex min-w-0 flex-col gap-4", fadeIn && "fade-in-0 animate-in duration-500")} data-testid="kb-answer">
+              <KbAnswer text={message.content} citations={kb.citations} streaming={pending} />
+            </div>
           ) : (
             <div
               className={cn(
@@ -122,6 +130,8 @@ export const AssistantMessage = memo(function AssistantMessage({
         </MessageContent>
 
         {message.approvals?.length ? <Approvals message={message} /> : null}
+
+        {kb ? <KbMessageFooter message={message} isLast={isLast} /> : null}
 
         <MessageSources message={message} />
 

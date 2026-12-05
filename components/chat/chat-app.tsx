@@ -5,6 +5,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { CodeAgentApp } from "@/components/code-agent/code-agent-app";
 import { ComputerSidePanel } from "@/components/computer/side-panel";
 import { SandboxKeepAlive } from "@/components/computer/sandbox-keepalive";
+import { DocumentViewer } from "@/components/kb/document-viewer";
+import { LibraryPanel } from "@/components/kb/library-panel";
 import { useChatStore } from "@/lib/store/chat-store";
 import { AppSidebar } from "./app-sidebar";
 import { ChatHeader } from "./chat-header";
@@ -44,6 +46,9 @@ export function ChatApp({ defaultSidebarOpen = true }: { defaultSidebarOpen?: bo
           </>
         )}
       </SidebarInset>
+      {/* Knowledge base: citation viewer (right panel / bottom sheet) and library. */}
+      {!codeMode && <DocumentViewer />}
+      <LibraryPanel />
       {/* Desktop sandboxes: heartbeat while visible, live view side panel. */}
       <SandboxKeepAlive />
       <ComputerSidePanel />

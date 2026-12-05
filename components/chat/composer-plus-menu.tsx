@@ -2,12 +2,14 @@
 // The composer's + menu: files, tools and connectors, agent preset, dictation,
 // voice mode and code autocomplete. It keeps the footer down to a few
 // always-visible controls (Computer, model, response mode, send).
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { AudioLinesIcon, CodeXmlIcon, MicIcon, PaperclipIcon, PlusIcon } from "lucide-react";
 import { PromptInputButton } from "@/components/ai-elements/prompt-input";
 import { AgentSubmenu } from "@/components/integrations/preset-picker";
 import { SettingsDialog } from "@/components/integrations/settings-dialog";
 import { ToolsSubmenu } from "@/components/integrations/tools-menu";
+import { KnowledgeBaseSubmenu } from "@/components/kb/kb-menu";
+import { useKbUiStore } from "@/lib/kb/ui-store";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -47,10 +49,8 @@ export function ComposerPlusMenu({
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Dialogs (voice mode, connectors) open once the menu has fully closed and
   // given focus back, so the menu's focus return cannot fight the dialog's.
-  const afterClose = useRef<(() => void) | null>(null);
-  const openAfterClose = (fn: () => void) => () => {
-    afterClose.current = fn;
-  };
+  const [afterClose, setAfterClose] = useState<{ run: () => void } | null>(null);
+  const openAfterClose = (fn: () => void) => () => setAfterClose({ run: fn });
   const fim = useChatStore((s) => s.settings.fimEnabled);
   const setSettings = useChatStore((s) => s.setSettings);
 
@@ -80,17 +80,17 @@ export function ComposerPlusMenu({
           data-testid="composer-plus-menu"
           className="w-[min(17rem,calc(100vw-2rem))]"
           onCloseAutoFocus={(e) => {
-            const run = afterClose.current;
-            if (!run) return;
-            afterClose.current = null;
+            if (!afterClose) return;
+            setAfterClose(null);
             e.preventDefault();
-            run();
+            afterClose.run();
           }}
         >
           <DropdownMenuItem onSelect={onAttach} data-testid="attach-button" className="gap-2.5">
             <PaperclipIcon />
             <ItemText title="Add files" hint={`PDF, DOCX, text and code (up to ${MAX_ATTACHMENTS})`} />
           </DropdownMenuItem>
+          <KnowledgeBaseSubmenu disabled={busy} onOpenLibrary={openAfterClose(() => useKbUiStore.getState().openLibrary())} />
           <DropdownMenuSeparator />
           <ToolsSubmenu disabled={busy} onManage={openAfterClose(() => setSettingsOpen(true))} />
           <AgentSubmenu disabled={busy} />

@@ -26,6 +26,8 @@ import { useChatStore } from "@/lib/store/chat-store";
 import { setPersistErrorHandler } from "@/lib/store/persist-storage";
 import { createRecognizer, isRecognitionSupported, type Recognizer } from "@/lib/voice/recognition";
 import { cn } from "@/lib/utils";
+import { KbScopeChips } from "@/components/kb/scope-chips";
+import { useKbUiStore } from "@/lib/kb/ui-store";
 import { ComposerPlusMenu } from "./composer-plus-menu";
 import { ModelPicker, ResponseModeToggle } from "./settings-controls";
 import { COMPOSER_INPUT_ID, focusComposer } from "./utils";
@@ -110,6 +112,11 @@ function ComposerForm() {
   const draft = useAttachmentDraft();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasText = textInput.value.trim().length > 0;
+  const kbScoped = useChatStore((s) => {
+    const c = s.activeId ? s.conversations[s.activeId] : undefined;
+    return (c?.kb?.collectionIds.length ?? 0) > 0;
+  });
+  const libraryOpen = useKbUiStore((s) => s.libraryOpen);
   const canSend = (hasText || draft.ready.length > 0) && !draft.extracting;
 
   // Desktop: focus the composer on load. Mobile: don't pop the keyboard.
@@ -179,7 +186,8 @@ function ComposerForm() {
 
   return (
     <>
-      <FileDropOverlay onFiles={addFiles} />
+      {/* Files dropped while the library is open go to a collection, not the message. */}
+      <FileDropOverlay onFiles={addFiles} disabled={libraryOpen} />
       {/* `accept` is set only while the picker is open, so this input never matches
           other file inputs' selectors (e.g. the chat import picker). */}
       <input
@@ -204,8 +212,10 @@ function ComposerForm() {
           "[&_[data-slot=input-group]:focus-within]:border-primary/45! [&_[data-slot=input-group]]:ring-primary/12!",
         )}
       >
-        {draft.items.length > 0 && (
-          <PromptInputHeader className="cursor-default px-2.5 pt-2.5 pb-0">
+        {(draft.items.length > 0 || kbScoped) && (
+          <PromptInputHeader className="cursor-default flex-col items-stretch gap-1.5 px-2.5 pt-2.5 pb-0">
+            {kbScoped && <KbScopeChips disabled={streaming} />}
+            {draft.items.length > 0 && (
             <div
               data-testid="composer-attachments"
               className="flex w-full gap-2 overflow-x-auto pb-1 no-scrollbar"
@@ -228,13 +238,16 @@ function ComposerForm() {
                 );
               })}
             </div>
+            )}
           </PromptInputHeader>
         )}
         <PromptInputBody>
           <PromptInputTextarea
             id={COMPOSER_INPUT_ID}
             aria-label="Message"
-            placeholder={draft.items.length ? "Ask about the attached files…" : "Ask Mercury anything…"}
+            placeholder={
+              kbScoped ? "Ask about your documents…" : draft.items.length ? "Ask about the attached files…" : "Ask Mercury anything…"
+            }
             onPaste={onPaste}
             onKeyDown={onKeyDown}
             className="max-h-[40vh] min-h-14 px-4 pt-3.5 text-[15px] md:text-[15px]"
