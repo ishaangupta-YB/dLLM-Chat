@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { nanoid } from 'nanoid';
 import { toast } from 'sonner';
-import { deleteDoc as clientDeleteDoc, getKbClient, ingestFiles, resumeIngest } from './client';
+import { deleteDoc as clientDeleteDoc, getKbClient, ingestFiles, resumeIngest, watchEmbedProgress, type EmbedProgress } from './client';
 import type { DocId, EgressMode, IngestProgress, KbCitation, KbCollection, KbDocRecord } from './contracts';
 
 export interface ViewerState {
@@ -33,6 +33,8 @@ interface KbUiState {
   loaded: boolean;
   loadError?: string;
   storage?: StorageInfo;
+  /** Embedding (semantic search) progress from the KB worker. */
+  embed?: EmbedProgress;
   /** navigator.storage.persisted(): null = unknown or unsupported. */
   persisted: boolean | null;
 
@@ -67,6 +69,7 @@ export function takeViewerReturnFocus(): HTMLElement | null {
   return el;
 }
 let resumed = false;
+let watchingEmbed = false;
 
 function sortCollections(list: KbCollection[]) {
   return list.slice().sort((a, b) => a.createdAt - b.createdAt);
@@ -105,6 +108,10 @@ export const useKbUiStore = create<KbUiState>()((set, get) => {
       try {
         const [collections, docs] = await Promise.all([kb.store.listCollections(), kb.store.listDocs()]);
         set({ collections: sortCollections(collections), docs, loaded: true, loadError: undefined });
+        if (!watchingEmbed && docs.some((d) => d.status === 'ready' || d.status === 'embedding')) {
+          watchingEmbed = true;
+          watchEmbedProgress((embed) => set({ embed }));
+        }
         // Finish ingestion a reload interrupted (once per page load).
         if (!resumed && docs.some((d) => !TERMINAL.has(d.status))) {
           resumed = true;

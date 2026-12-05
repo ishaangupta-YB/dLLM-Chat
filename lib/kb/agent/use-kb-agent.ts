@@ -178,7 +178,8 @@ export async function runKbTurn(p: KbTurnParams): Promise<KbTurnResult> {
         return;
       case 'frame':
         lastFrame = e.v;
-        player?.push(e.v, e.p);
+        // Lock on finish (player.end), not on p === 1.
+        player?.push(e.v, Math.min(e.p, 0.999));
         if (!player) setText(e.v);
         return;
       case 'answer':

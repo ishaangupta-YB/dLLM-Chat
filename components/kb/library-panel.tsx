@@ -19,6 +19,7 @@ import {
   PencilIcon,
   PresentationIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
@@ -157,6 +158,29 @@ function StorageBar() {
         )}
       </div>
       {storage && <Progress value={pct} className="h-1" aria-label={`Storage used: ${Math.round(pct)}%`} />}
+      <EmbedStatus />
+    </div>
+  );
+}
+
+/** Semantic search readiness: embeddings are built in the KB worker after ingestion. */
+function EmbedStatus() {
+  const embed = useKbUiStore((s) => s.embed);
+  if (!embed) return null;
+  const model = embed.modelId ? embed.modelId.split("/").pop() : undefined;
+  let text: string;
+  if (embed.state === "off") text = "Keyword search only (semantic search is off on this device)";
+  else if (embed.state === "error") text = `Semantic search unavailable${embed.error ? `: ${embed.error}` : ""}. Keyword search still works.`;
+  else if (embed.state === "loading") text = "Loading the semantic search model…";
+  else if (embed.state === "embedding") text = `Building semantic index: ${formatCount(embed.doneChunks)} of ${formatCount(embed.totalChunks)} passages`;
+  else text = `Semantic search ready${model ? ` (${model})` : ""}`;
+  const pct = embed.totalChunks ? Math.round((embed.doneChunks / embed.totalChunks) * 100) : 0;
+  return (
+    <div className="flex flex-col gap-1" data-testid="kb-embed-status" data-state={embed.state}>
+      <p className="flex items-center gap-2 text-muted-foreground text-xs">
+        <SparklesIcon className="size-3.5 shrink-0" aria-hidden /> {text}
+      </p>
+      {embed.state === "embedding" && <Progress value={pct} className="h-1" aria-label={`Semantic index ${pct}% built`} />}
     </div>
   );
 }
@@ -405,7 +429,11 @@ function DocRow({ doc }: { doc: KbDocRecord }) {
         {status === "ready" ? (
           <button
             type="button"
-            onClick={() => openViewer({ docId: doc.id, docName: doc.name, citations: [], index: -1 })}
+            onClick={() => {
+              // The library is a modal sheet: close it so the viewer is usable.
+              useKbUiStore.getState().setLibraryOpen(false);
+              openViewer({ docId: doc.id, docName: doc.name, citations: [], index: -1 });
+            }}
             className="block max-w-full truncate rounded text-left font-medium text-[13px] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
             title={doc.title ?? doc.name}
           >

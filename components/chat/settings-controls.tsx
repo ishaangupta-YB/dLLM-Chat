@@ -52,7 +52,9 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
   const setSettings = useChatStore((s) => s.setSettings);
   const current = getModel(model);
   const name = current?.name ?? model;
-  const effortLabel = REASONING_EFFORTS.find((e) => e.id === effort)?.label ?? effort;
+  // Only the efforts this model distinguishes (others are mapped server-side).
+  const efforts = REASONING_EFFORTS.filter((e) => !current?.efforts || current.efforts.includes(e.id));
+  const effortLabel = efforts.length ? (REASONING_EFFORTS.find((e) => e.id === effort)?.label ?? effort) : "";
 
   return (
     <DropdownMenu>
@@ -61,10 +63,10 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
           id={MODEL_TRIGGER_ID}
           size="sm"
           className={cn("h-8 min-w-0 gap-1.5 px-2 font-medium text-foreground/85", className)}
-          aria-label={`Model: ${name}, ${effortLabel} reasoning. Change model`}
+          aria-label={`Model: ${name}${effortLabel ? `, ${effortLabel} reasoning` : ""}. Change model`}
         >
           <span className="min-w-0 truncate">{name}</span>
-          <span className="hidden font-normal text-muted-foreground @[26rem]:inline">{effortLabel}</span>
+          {effortLabel && <span className="hidden font-normal text-muted-foreground @[26rem]:inline">{effortLabel}</span>}
           <ChevronDownIcon className="size-3.5 shrink-0 opacity-60" />
         </PromptInputButton>
       </DropdownMenuTrigger>
@@ -94,6 +96,8 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
             </Fragment>
           ))}
         </DropdownMenuRadioGroup>
+        {efforts.length > 0 && (
+        <>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <BrainIcon className="size-3.5" /> Reasoning effort
@@ -102,13 +106,15 @@ export const ModelPicker = memo(function ModelPicker({ className }: { className?
           value={effort}
           onValueChange={(v) => isReasoningEffort(v) && setSettings({ reasoningEffort: v })}
         >
-          {REASONING_EFFORTS.map((e) => (
+          {efforts.map((e) => (
             <DropdownMenuRadioItem key={e.id} value={e.id}>
               <span className="font-medium">{e.label}</span>
               <span className="ml-auto text-muted-foreground text-xs">{e.hint}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

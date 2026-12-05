@@ -9,10 +9,14 @@
 // replace the whole client by setting `window.__kbTestClient` before the app
 // boots (tests/e2e/kb-*.spec.ts).
 import * as Comlink from 'comlink';
-import type { DocId, IngestProgress, KbDocRecord, KbIngestApi, KbService, KbStore } from './contracts';
+import type { DocId, IngestProgress, KbDocRecord, KbIngestApi, KbStore } from './contracts';
+import type { EmbedProgress, LocalKbService } from './service/kb-service';
+
+export type { EmbedProgress };
 
 export interface KbClient {
-  service: KbService;
+  /** KbService plus embedding controls (pin, embedProgress, setEmbedProgressListener). */
+  service: LocalKbService;
   ingest: KbIngestApi;
   store: KbStore;
 }
@@ -50,9 +54,9 @@ function lazyStore(): KbStore {
 function createClient(): KbClient {
   // Same pattern as the pdf.js worker (lib/attachments/extract.ts): the bundler
   // serves both module workers from this origin (CSP worker-src 'self').
-  let service: Comlink.Remote<KbService> | null = null;
+  let service: Comlink.Remote<LocalKbService> | null = null;
   const getService = () =>
-    (service ??= Comlink.wrap<KbService>(
+    (service ??= Comlink.wrap<LocalKbService>(
       new Worker(new URL('./service/kb.worker.ts', import.meta.url), { type: 'module', name: 'kb-service' }),
     ));
   let ingest: Comlink.Remote<KbIngestApi> | null = null;
@@ -68,7 +72,7 @@ function createClient(): KbClient {
         return (...args: unknown[]) => (get() as unknown as Record<PropertyKey, (...a: unknown[]) => unknown>)[prop](...args);
       },
     });
-  return { service: lazyRemote<KbService>(getService), ingest: lazyRemote<KbIngestApi>(getIngest), store: lazyStore() };
+  return { service: lazyRemote<LocalKbService>(getService), ingest: lazyRemote<KbIngestApi>(getIngest), store: lazyStore() };
 }
 
 /** The KB client, or null on the server. */
@@ -151,4 +155,22 @@ export async function deleteDoc(id: DocId): Promise<void> {
   await kb.ingest.cancel(id).catch(() => undefined);
   await kb.store.deleteDoc(id);
   await kb.service.remove(id).catch(() => undefined);
+}
+
+/**
+ * Follow the KB worker's embedding progress (semantic search readiness).
+ * Returns a stop function. Test clients without the method report nothing.
+ */
+export function watchEmbedProgress(cb: (p: EmbedProgress) => void): () => void {
+  const kb = getKbClient();
+  if (!kb || typeof kb.service.setEmbedProgressListener !== 'function') return () => {};
+  try {
+    void Promise.resolve(kb.service.embedProgress?.()).then((p) => p && cb(p), () => undefined);
+    void Promise.resolve(kb.service.setEmbedProgressListener(Comlink.proxy(cb))).catch(() => undefined);
+  } catch {
+    return () => {};
+  }
+  return () => {
+    void Promise.resolve(kb.service.setEmbedProgressListener(null)).catch(() => undefined);
+  };
 }
