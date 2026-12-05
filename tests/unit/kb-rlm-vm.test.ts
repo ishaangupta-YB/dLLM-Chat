@@ -108,6 +108,12 @@ h`);
     expect(calls.filter((c) => c.name === 'expand').length).toBeGreaterThan(0);
   });
 
+  it('formats numbers with en-US grouping (no Intl in QuickJS)', async () => {
+    const v = await make();
+    const r = await v.run('[(12 * 84000).toLocaleString("en-US"), (-1234.5).toLocaleString(), (0.125).toLocaleString("en-US", {maximumFractionDigits: 2})].join(" ")');
+    expect(r.value).toBe('1,008,000 -1,234.5 0.13');
+  });
+
   it('host failures come back as Failed values, not exceptions', async () => {
     const v = await make();
     const r = await v.run('const x = kb.outline("nope"); print(isFailed(x), String(x))');

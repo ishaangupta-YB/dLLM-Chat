@@ -197,8 +197,10 @@ export class Primitives {
   async dispatch(name: string, rawArgs: unknown[]): Promise<HostReply> {
     const schema = (SCHEMAS as Record<string, z.ZodTypeAny>)[name];
     if (!schema) return { ok: false, error: `unknown function ${name}` };
+    // The model sees redacted observations, so its code may carry placeholders
+    // ([EMAIL_1]); the sandbox and the library hold real text: restore them.
     // Pad missing trailing args so tuples validate (guest passes nulls for omitted ones).
-    const args = [...rawArgs];
+    const args = [...this.deps.redactor.restoreDeep(rawArgs)];
     const arity = ARITY[name as PrimitiveName] ?? args.length;
     while (args.length < arity) args.push(name === 'kb.read' && args.length === 1 ? null : name === 'cite' || name === 'submit' ? null : {});
     const parsed = schema.safeParse(args);

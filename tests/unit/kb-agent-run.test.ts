@@ -312,7 +312,7 @@ submit({answer: "The vendor contract renews on 1 March " + c + ".", citations: [
   it('redacts PII in egress and restores it in the answer', async () => {
     const kb = await makeKb();
     const find = js('const o = kb.grep("Owner", {limit: 2}); print(o[0].text);');
-    const submit = js(`const c = cite(o[0], {quote: "Owner: Dana Smit"});
+    const submit = js(`const c = cite(o[0], {quote: "Owner: Dana Smit, phone [PHONE_1]"});
 submit({answer: "The pilot owner is Dana Smit (phone [PHONE_1]) " + c + ".", citations: [c], status: "ok", unanswered: []});`);
     const gw = scriptedGateway({ steps: [find, submit] });
     const r = await runAgent(kb, gw, { question: 'Who owns the Rotterdam pilot and how do I call them?' });
@@ -320,6 +320,8 @@ submit({answer: "The pilot owner is Dana Smit (phone [PHONE_1]) " + c + ".", cit
     expect(sent).not.toContain('1234 5678');
     expect(lastUser(gw.steps[1])).toContain('[PHONE_1]');
     expect(r.answer).toContain('+31 6 1234 5678');
+    // The model quoted the placeholder it saw; the citation holds the real text.
+    expect(r.view.citations[0].quote).toBe('Owner: Dana Smit, phone +31 6 1234 5678');
   });
 
   it('falls back to local rules when gates time out', async () => {

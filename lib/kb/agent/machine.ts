@@ -266,6 +266,8 @@ export class KbAgentMachine {
       }
       const complexity: Complexity = g1.value.complexity;
       const assumptions: string[] = [];
+      /** Unanswered clarification: mentioned only when the answer is not a clean, verified one. */
+      let clarifyNote = '';
 
       // ---- CLARIFY? (G7, HiTL #1) ---------------------------------------------------------
       if (g1.value.route === 'clarify') {
@@ -274,7 +276,7 @@ export class KbAgentMachine {
         if (g7.value.ask) {
           const res = await this.approve({ id: `${o.runId}:clarify`, kind: 'clarify', title: g7.value.question, detail: 'The question can be read more than one way.', options: g7.value.options }, cache);
           if (res.type === 'answer' && res.text.trim()) question = `${question}\n\nClarification from the user: ${res.text.trim()}`;
-          else assumptions.push(`Assumed the most common reading of the question (${g7.value.question.replace(/\?$/, '')}).`);
+          else clarifyNote = `The question could be read more than one way (${g7.value.question.replace(/\?$/, '')}); this answer takes the most common reading.`;
         }
       }
 
@@ -407,6 +409,7 @@ export class KbAgentMachine {
         citations = best.citations;
         status = stoppedBy === 'error' && !best.text ? 'failed' : 'partial';
       }
+      if (clarifyNote && status !== 'ok') assumptions.unshift(clarifyNote);
       if (assumptions.length) text = `${text}\n\n_${assumptions.join(' ')}_`;
       if (asksForCredentials(text, o.question)) {
         text = 'The drafted answer asked for credentials, which the question did not involve, so it was withheld.';
@@ -432,17 +435,21 @@ export class KbAgentMachine {
   /** Cite the top evidence entries for a partial or abstained answer. */
   private async bestEvidence(evidence: EvidenceLedger, registry: CitationRegistry, service: KbRunInput['service'], gates: GateContext, names: Map<string, string>, question: string) {
     const { rankEvidence } = await import('../memory/chat-memory');
-    const top = rankEvidence(evidence.all(), question).slice(0, 3);
+    const top = rankEvidence(evidence.all(), question).slice(0, 12);
+    const seen = new Set<string>();
     if (!top.length) return { text: '', citations: [] as KbCitation[] };
     const lines: string[] = [];
     for (const e of top) {
-      let text: string;
-      try {
-        text = await service.slice({ docId: e.docId, start: e.start, end: Math.min(e.end, e.start + 300) });
-      } catch {
-        continue;
-      }
-      const c = registry.issue({ docId: e.docId, docName: names.get(e.docId) ?? e.docId, start: e.start, end: e.start + text.length, quote: text, locator: await service.locate({ docId: e.docId, start: e.start, end: e.start + text.length }).catch(() => ({})), tier: 'exact', agent: 'harness', turn: e.foundAtStep });
+      // Evidence spans can be bare search matches: widen to the surrounding sentence(s).
+      const canon = (await service.canon(e.docId).catch(() => undefined))?.text;
+      if (!canon) continue;
+      const span = widenToSentences(canon, e.start, e.end);
+      const text = canon.slice(span.start, span.end);
+      const key = `${e.docId}:${span.start}`;
+      if (!text.trim() || seen.has(key)) continue;
+      if (seen.size >= 3) break;
+      seen.add(key);
+      const c = registry.issue({ docId: e.docId, docName: names.get(e.docId) ?? e.docId, start: span.start, end: span.end, quote: text, locator: await service.locate({ docId: e.docId, ...span }).catch(() => ({})), tier: 'exact', agent: 'harness', turn: e.foundAtStep });
       lines.push(`- ${names.get(e.docId) ?? e.docId}: “${text.replace(/\s+/g, ' ').trim()}” [${c.token}]`);
     }
     const v = await verifyAnswer(lines.join('\n'), { service, registry, gates: { ...gates, local: true } });
@@ -472,7 +479,7 @@ export class KbAgentMachine {
   ): Promise<KbRunView> {
     stats();
     await this.transition('answer');
-    const clean = sanitizeAnswer(a.text, policy).text;
+    const clean = sanitizeAnswer(a.text, policy).text.replace(/([.!?])(\s*\[\d+(?:,\s*\d+)*\])\./g, '$1$2');
     for (const c of a.citations) this.emit({ t: 'citation', citation: c });
     // Stream the answer as text events (sentence-sized chunks).
     for (const chunk of clean.match(/[^.!?\n]*[.!?\n]+\s*|[^.!?\n]+$/g) ?? [clean]) this.emit({ t: 'text', v: chunk });
@@ -483,6 +490,20 @@ export class KbAgentMachine {
     await this.log?.putRun({ runId: this.o.runId, chatId: this.o.chatId, question: this.o.question, state: stoppedBy === 'user-abort' ? 'aborted' : a.status === 'failed' ? 'failed' : 'done', status: a.status, settings: this.settings(), createdAt: this.view.startedAt, updatedAt: this.now() });
     return this.view;
   }
+}
+
+/** Widen [start, end) to sentence or line boundaries, at most ~200 chars back and ~300 past the span (≤ 400 total). */
+export function widenToSentences(text: string, start: number, end: number): { start: number; end: number } {
+  let s = start;
+  const minS = Math.max(0, start - 200);
+  while (s > minS && !/[.!?\n]/.test(text[s - 1])) s--;
+  while (s < start && /\s/.test(text[s])) s++;
+  let e = Math.max(end, s);
+  const maxE = Math.min(text.length, Math.max(end, s) + 300);
+  while (e < maxE && !/[.!?\n]/.test(text[e - 1] ?? '')) e++;
+  if (e - s > 400) e = s + 400;
+  while (e > s && /\s/.test(text[e - 1])) e--;
+  return { start: s, end: e };
 }
 
 function sanitizeOpts(p?: OutputPolicy): OutputPolicy {

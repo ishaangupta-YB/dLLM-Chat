@@ -148,6 +148,19 @@ export const PRELUDE = String.raw`
   }
   ODP(Math, 'random', { value: random, writable: false, configurable: false });
 
+  // QuickJS has no Intl: give toLocaleString en-US digit grouping (1,008,000).
+  function groupDigits(n, opts) {
+    if (typeof n !== 'number' || !isFinite(n)) return String(n);
+    var max = opts && opts.maximumFractionDigits != null ? opts.maximumFractionDigits : 3;
+    var min = opts && opts.minimumFractionDigits != null ? opts.minimumFractionDigits : 0;
+    var parts = Math.abs(n).toFixed(Math.max(min, Math.min(20, max))).split('.');
+    var frac = (parts[1] || '').replace(/0+$/, '');
+    while (frac.length < min) frac += '0';
+    var int = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (n < 0 ? '-' : '') + int + (frac ? '.' + frac : '');
+  }
+  ODP(Number.prototype, 'toLocaleString', { value: function (_l, o) { return groupDigits(Number(this), o); }, writable: false, configurable: false });
+
   function expand(h, o) { return call('expand', [h && h.$handle ? h.$handle : String(h).replace(/^\$/, ''), o || {}]); }
   var kb = OF({
     list: function (o) { return call('kb.list', [o || {}]); },

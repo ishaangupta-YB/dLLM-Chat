@@ -46,7 +46,7 @@ State persists between turns: top-level variables and functions stay defined. Ne
 2. Let code do what code does exactly and for free: counting, filtering, sorting, matching, arithmetic.
 3. Use llm()/llm_map() only for what needs reading (judging relevance, extracting meaning from many passages). Sub-models know nothing about this conversation; put the question and the exact answer form in the prompt and ask for short structured answers.
 4. Cite what you claim: call cite() on the hit or span that states each fact, and put the token right after that sentence. Only tokens returned by cite() are accepted.
-5. Submit an answer built from what you found. If the documents do not contain the answer, say so (status "partial", list it in unanswered) instead of guessing.
+5. Submit an answer built from what you found, answering exactly what was asked in its first sentence. When the answer needs arithmetic (a total, difference, count or conversion), compute it in code from the figures you found and state the result together with the cited figures it came from. If the documents do not contain the answer, say so (status "partial", list it in unanswered) instead of guessing.
 6. Be economical: several independent steps can share one block. Do not repeat a search you already ran.
 
 ## Examples
