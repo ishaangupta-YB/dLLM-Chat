@@ -85,7 +85,34 @@ See `## Commands` (filled in as the tooling lands).
 
 ## Deviations
 
-(none yet)
+Recorded as they happened; none changes a sample, a split or a gold answer.
+
+1. **Correctness bugs fixed before the baseline (2026-12-06).** The first HotpotQA dev run ("v0",
+   the code as shipped on `main` at bc6ea02 plus decision fixes) exposed a bug: the agent listed its
+   scope with `service.list({limit: 1000})` and the sandbox restricts `kb.*` to those ids, so in a
+   library of more than 1,000 documents everything after the 1,000th name was unsearchable; the G1/G2
+   catalogs likewise showed the first 60/120 docs by name (G2 failed on 98% of questions). This is a
+   product bug, not tuning, so it was fixed (99ebd86) and the **frozen baseline ("v1") is the fixed
+   code** with T1's agent-core work merged. v0 is kept as a reference for what the shipped app did.
+2. **Judge model.** The Cloudflare account ran out of its free Workers AI allocation (10k neurons/day)
+   after the judge validation study. Judging uses Mercury (`mercury-3`) unless Workers Paid is
+   enabled; Mercury is the same family as the system under test, so it is validated against the
+   cached gpt-oss-120b verdicts on the same 150-item study (agreement κ and lenience reported) before
+   use. Any number judged by Mercury is labelled as such.
+3. **Judge protocol (from the validation study, `reports/kb-bench/B3-judge.md`).** LLM-judged
+   correctness uses the FRAMES autorater prompt on every set (RAGAS AnswerAccuracy is reported as a
+   continuous score only: it rejects correct answers that add detail); unanswerable items use a
+   dedicated abstention judge (κ 0.51 with the regex, judge right on all 21 audited disagreements);
+   the `## Plan hints` section (a model-written guess at the answer) is removed from `contexts` before
+   faithfulness/context recall; faithfulness is also reported on non-declined answers only; context
+   recall uses the first gold answer.
+4. **Shared machine.** Dev runs share 4 vCPU / 15 GB with retrieval benchmarks, so local latency in
+   dev runs is inflated; the two test runs are made with nothing else running.
+5. **Sample composition (B1).** Every HotpotQA validation row is `level=hard`, so strata are type
+   only. 59% of answerable MultiHop-RAG items are yes/no, which inflates containment accuracy: the
+   judged accuracy is the headline there. FRAMES Wikipedia text was fetched on 2026-12-06 (revids in
+   the manifest), not the snapshot the questions were written against. FinanceBench evidence is only
+   27% verbatim after PDF extraction (`pdftotext`), so evidence F1 there is not meaningful.
 
 ## Results
 

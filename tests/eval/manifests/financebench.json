@@ -2,7 +2,7 @@
  "set": "financebench",
  "source": "PatronusAI/financebench financebench_merged.jsonl revision=e04404e3a97f69f79c14d42f24981a1c9c3bcd18 (open-source 150) + PDFs from github.com/patronus-ai/financebench pdfs/; seed 2026",
  "seed": 2026,
- "built_at": "2026-12-06T10:40:38Z",
+ "built_at": "2026-12-06T10:50:51Z",
  "counts": {
   "items": 60,
   "dev": 20,
