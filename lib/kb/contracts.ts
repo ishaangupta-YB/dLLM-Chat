@@ -232,7 +232,11 @@ export type KbStepEvent =
   | { t: 'tool_call'; id: string; name: string; args: string }
   | { t: 'usage'; usage: MessageUsage }
   | { t: 'finish'; reason: string | null; provider: ProviderId; model: string }
-  | { t: 'error'; message: string; retryable: boolean };
+  | { t: 'error'; message: string; retryable: boolean }
+  /** The server substituted the provider or model (failover, unconfigured model). */
+  | { t: 'warning'; message: string }
+  /** Keep-alive while the model reasons or writes a tool call (no visible output yet). */
+  | { t: 'ping' };
 
 export interface KbLlmItem {
   id: string;

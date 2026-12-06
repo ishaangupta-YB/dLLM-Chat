@@ -367,6 +367,7 @@ export async function completeJson<T = unknown>(req: Omit<CompleteRequest, 'resp
     } catch (err2) {
       const e = new UpstreamError(`The model did not return valid JSON: ${(err2 as Error)?.message?.slice(0, 200) ?? 'invalid'}`, 502, 'invalid_json');
       e.provider = second.provider;
+      e.rawText = second.text;
       throw e;
     }
   }

@@ -111,3 +111,28 @@ describe('verifyAnswer', () => {
     expect(isClaim('Full-time employees get 27 days of leave.')).toBe(true);
   });
 });
+
+describe('verifyAnswer: numbers computed from cited figures', () => {
+  const setup = () => {
+    const reg = new CitationRegistry();
+    const a = issue(reg, 'notes.txt', 'The pilot covers 12 robots.');
+    const b = issue(reg, 'handbook.md', '27 days of paid annual leave');
+    return { reg, a, b };
+  };
+
+  it('accepts a sentence that shows its calculation over cited numbers', async () => {
+    const { reg, a, b } = setup();
+    const answer = `The pilot covers 12 robots [${a.token}]. Staff get 27 days of leave [${b.token}]. Together that is 12 + 27 = 39.`;
+    const v = await verifyAnswer(answer, { service: kb.service, registry: reg, gates: gates() });
+    const calc = v.claims.find((c) => c.text.includes('39'));
+    expect(calc?.verdict).toBe('supported');
+    expect(calc?.problems).toEqual(['computed from cited figures']);
+  });
+
+  it('does not accept an uncited number that merely happens to be derivable', async () => {
+    const { reg, a, b } = setup();
+    const answer = `The pilot covers 12 robots [${a.token}]. Staff get 27 days of leave [${b.token}]. Refunds take 15 days.`;
+    const v = await verifyAnswer(answer, { service: kb.service, registry: reg, gates: gates() });
+    expect(v.claims.find((c) => c.text.includes('Refunds'))?.verdict).toBe('unsupported');
+  });
+});

@@ -13,6 +13,8 @@ export class UpstreamError extends Error {
   /** Milliseconds the upstream asked us to wait (Retry-After), when given. */
   retryAfterMs?: number;
   provider?: ProviderId;
+  /** invalid_json only: the model's last reply text (server-side use; never sent to clients). */
+  rawText?: string;
 
   constructor(
     message: string,

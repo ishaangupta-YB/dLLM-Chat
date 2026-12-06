@@ -87,6 +87,39 @@ describe('createHttpGateway', () => {
     expect(delays).toEqual([250, 500]);
   });
 
+  it('does not retry once text was streamed to the caller', async () => {
+    let n = 0;
+    const fetchImpl = async (_u: RequestInfo | URL, init?: RequestInit) => {
+      n++;
+      return ndjson([{ t: 'text', v: 'partial ' }, { t: 'error', message: 'upstream reset', retryable: true }], init?.signal);
+    };
+    const seen: string[] = [];
+    const err = await createHttpGateway(fetchImpl as typeof fetch, instant)
+      .step(req, (e) => e.t === 'text' && seen.push(e.v))
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(GatewayError);
+    expect((err as GatewayError).retryable).toBe(false);
+    expect(n).toBe(1);
+    expect(seen).toEqual(['partial ']);
+  });
+
+  it('ignores keep-alive pings and passes warnings through', async () => {
+    const fetchImpl = async (_u: RequestInfo | URL, init?: RequestInit) =>
+      ndjson(
+        [
+          { t: 'ping' },
+          { t: 'warning', message: 'Mercury is unavailable; answering with GPT-OSS 120B.' },
+          { t: 'text', v: 'ok' },
+          { t: 'finish', reason: 'stop', provider: 'cloudflare', model: '@cf/openai/gpt-oss-120b' },
+        ],
+        init?.signal,
+      );
+    const seen: string[] = [];
+    const r = await createHttpGateway(fetchImpl as typeof fetch, instant).step(req, (e) => seen.push(e.t));
+    expect(r.text).toBe('ok');
+    expect(seen).toEqual(['warning', 'text', 'finish']);
+  });
+
   it('does not retry a non-retryable error body, and reports its message', async () => {
     let n = 0;
     const fetchImpl = async () => {
@@ -144,7 +177,7 @@ describe('createHttpGateway', () => {
     expect(reasons[0]).toMatch(/stalled: no data for 8000 ms/);
   });
 
-  it('aborts a stream that stalls 10 s between chunks', async () => {
+  it('aborts a stream that stalls 10 s between chunks; no retry after text was streamed', async () => {
     vi.useFakeTimers();
     let n = 0;
     const fetchImpl = async (_u: RequestInfo | URL, init?: RequestInit) => {
@@ -153,14 +186,16 @@ describe('createHttpGateway', () => {
     };
     const reasons: string[] = [];
     const gw = createHttpGateway(fetchImpl as typeof fetch, { random: () => 0, onRetry: (i) => reasons.push(i.reason) });
-    const p = gw.step(req, () => {});
+    const p = gw.step(req, () => {}).catch((e) => e);
     await vi.advanceTimersByTimeAsync(9_500);
     expect(n).toBe(1); // 9 s gap is within the 10 s chunk timer
     await vi.advanceTimersByTimeAsync(10_100);
-    const r = await p;
-    expect(r.text).toBe('retry');
-    expect(reasons).toHaveLength(1);
-    expect(reasons[0]).toMatch(/no data for 10000 ms/);
+    const err = await p;
+    expect(err).toBeInstanceOf(GatewayError);
+    expect((err as GatewayError).message).toMatch(/no data for 10000 ms/);
+    expect((err as GatewayError).retryable).toBe(false);
+    expect(n).toBe(1);
+    expect(reasons).toHaveLength(0);
   });
 
   it('a caller abort is not retried', async () => {

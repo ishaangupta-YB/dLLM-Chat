@@ -53,10 +53,10 @@ export async function POST(req: NextRequest) {
       { name: 'conversation_title', schema: TITLE_SCHEMA },
     ).catch((err) => {
       // A reply that is not JSON is still usable as a plain title.
-      if (err instanceof UpstreamError && err.code === 'invalid_json') return null;
+      if (err instanceof UpstreamError && err.code === 'invalid_json') return { json: { title: err.rawText ?? '' } };
       throw err;
     });
-    let title = r ? String(r.json.title ?? '') : '';
+    let title = String(r.json.title ?? '').split('\n')[0];
     title = title
       .replace(/["“”'`]/g, '')
       .replace(/[.!?:;,]+$/, '')

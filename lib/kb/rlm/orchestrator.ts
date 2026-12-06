@@ -188,6 +188,8 @@ function safeCall(name: string, args: Record<string, unknown>): { fn: string; ar
 export class RlmOrchestrator {
   private readonly d: OrchestratorDeps;
   private children = new Map<string, number>();
+  /** Server substitution warnings already shown (one span each). */
+  private warned = new Set<string>();
   private consecutiveErrors = 0;
 
   constructor(deps: OrchestratorDeps) {
@@ -627,6 +629,14 @@ export class RlmOrchestrator {
         (e) => {
           if (e.t === 'text') acc += e.v;
           else if (e.t === 'frame') acc = e.v;
+          else if (e.t === 'warning') {
+            // Provider or model substituted on the server: say so once in the trace.
+            const id = `${d.runId}:warn:${hashOf(e.message)}`;
+            if (!this.warned.has(id)) {
+              this.warned.add(id);
+              d.emit({ t: 'span', id, label: e.message, kind: 'phase', depth: 0, status: 'done' });
+            }
+          }
           if (!runaway && acc.length > 1500 && looksRunaway(acc)) {
             runaway = true;
             ctl.abort(new Error('runaway reply'));

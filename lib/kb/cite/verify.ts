@@ -93,6 +93,9 @@ export function passageInContext(
   return `${head}\n${from > 0 ? '…' : ''}${canon.slice(from, c.start)}[[${c.quote}]]${canon.slice(c.end, to)}${to < canon.length ? '…' : ''}`;
 }
 
+/** A sentence that states a computation (operator, equals sign or a total). */
+const CALC_CUE = /[×*=÷]|\d\s*[x+−-]\s*\d|\b(?:total|totals|sum|combined|in all|altogether|multiplied|times|divided)\b/i;
+
 /** Numbers written in text: "1,008,000", "84,000", "4.2", "12" (years and percentages count too). */
 export function numbersIn(text: string): number[] {
   const out: number[] = [];
@@ -229,8 +232,13 @@ export async function verifyAnswer(answer: string, deps: VerifyDeps): Promise<Ve
   if (pool.size) {
     for (const c of claims) {
       if (!c.claim || c.tokens.length || c.verdict !== 'unsupported') continue;
+      // Only sentences that show their calculation, with the cited operands
+      // written in the sentence itself: "12 × 84,000 USD = 1,008,000 USD".
+      // Otherwise a few cited figures would "derive" almost any small number.
+      if (!CALC_CUE.test(c.text.replace(TOKEN_RE, ' '))) continue;
       const nums = numbersIn(c.text);
-      if (nums.length && nums.some((n) => !pool.has(n)) && nums.every((n) => pool.has(n) || derivable(n, pool))) {
+      const operands = new Set(nums.filter((n) => pool.has(n)));
+      if (operands.size >= 2 && nums.some((n) => !pool.has(n)) && nums.every((n) => operands.has(n) || derivable(n, operands))) {
         c.verdict = 'supported';
         c.problems = ['computed from cited figures'];
       }

@@ -4,7 +4,8 @@
 // No tool is executed here: tool calls are returned to the browser.
 //
 // Response: NDJSON, one KbStepEvent per line:
-//   {t:'text'|'frame'} while streaming, then one {t:'tool_call'} per complete
+//   {t:'text'|'frame'} while streaming ({t:'ping'} every 4 s, {t:'warning'} on a
+//   provider/model substitution), then one {t:'tool_call'} per complete
 //   call, {t:'usage'}, {t:'finish', provider, model}; or {t:'error', retryable}.
 // Pre-stream failures (origin, rate limit, size, schema) are a non-200 status
 // whose body is a single {t:'error'} object.
@@ -17,6 +18,8 @@ import { KbStepRequestSchema, describeKbError, guardKbRequest } from '@/lib/serv
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
+
+const HEARTBEAT_MS = 4_000;
 
 export async function POST(req: NextRequest) {
   const g = await guardKbRequest(req, 'step', KbStepRequestSchema);
@@ -36,10 +39,15 @@ export async function POST(req: NextRequest) {
           closed = true;
         }
       };
+      // The browser treats silence as a stalled stream (8 s before the first
+      // line, 10 s between lines). Reasoning and tool-call fragments are not
+      // forwarded, so a ping keeps the line alive while the model works.
+      const heartbeat = setInterval(() => emit({ t: 'ping' }), HEARTBEAT_MS);
       // Tool calls stream as fragments; the browser gets each call once, complete.
       const onDelta = (d: ModelDelta) => {
         if (d.type === 'text') emit({ t: 'text', v: d.v });
         else if (d.type === 'frame') emit({ t: 'frame', v: d.v, p: d.p });
+        else if (d.type === 'warning') emit({ t: 'warning', message: d.message });
         else if (d.type === 'error') emit({ t: 'error', message: d.message, retryable: false });
       };
       try {
@@ -68,6 +76,7 @@ export async function POST(req: NextRequest) {
           emit({ t: 'error', message: e.message, retryable: e.retryable });
         }
       } finally {
+        clearInterval(heartbeat);
         closed = true;
         try {
           controller.close();

@@ -160,7 +160,8 @@ export class BudgetLedger {
   record(usage: MessageUsage | undefined): void {
     if (!usage) return;
     this.used.tokensIn += usage.promptTokens || 0;
-    this.used.tokensOut += (usage.completionTokens || 0) + (usage.reasoningTokens || 0);
+    // completion_tokens already includes reasoning tokens (OpenAI usage semantics).
+    this.used.tokensOut += usage.completionTokens || 0;
     this.changed();
   }
 

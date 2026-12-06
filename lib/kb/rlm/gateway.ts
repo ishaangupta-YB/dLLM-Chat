@@ -167,6 +167,10 @@ export function createHttpGateway(fetchImpl?: typeof fetch, opts: HttpGatewayOpt
         const toolCalls: { id: string; name: string; args: string }[] = [];
         let usage: MessageUsage = EMPTY_USAGE;
         let finishReason: string | null = null;
+        // Once text, a frame or a tool call reached onEvent, a retry would
+        // stream the reply a second time into the caller (the server never
+        // retries after output either).
+        let produced = false;
         try {
           const res = await post('/api/kb/step', req, ctl.signal);
           if (!res.body) throw new GatewayError('/api/kb/step returned no body', { retryable: true });
@@ -198,8 +202,11 @@ export function createHttpGateway(fetchImpl?: typeof fetch, opts: HttpGatewayOpt
                 finishReason = e.reason;
                 break;
               case 'error':
-                throw new GatewayError(e.message, { retryable: e.retryable });
+                throw new GatewayError(e.message, { retryable: e.retryable && !produced });
+              case 'ping':
+                return;
             }
+            if (e.t === 'text' || e.t === 'frame' || e.t === 'tool_call') produced = true;
             onEvent(e);
           };
           for (;;) {
@@ -221,8 +228,11 @@ export function createHttpGateway(fetchImpl?: typeof fetch, opts: HttpGatewayOpt
           }
           handle(buf + decoder.decode());
         } catch (e) {
-          if (ctl.signal.aborted && ctl.signal.reason instanceof GatewayError) throw ctl.signal.reason;
-          throw e;
+          const err = ctl.signal.aborted && ctl.signal.reason instanceof GatewayError ? ctl.signal.reason : e;
+          if (produced && !(err instanceof GatewayError && !err.retryable) && !attemptSignal.aborted) {
+            throw new GatewayError(err instanceof Error ? err.message : String(err), { retryable: false });
+          }
+          throw err;
         } finally {
           stall.clear();
           attemptSignal.removeEventListener('abort', forward);

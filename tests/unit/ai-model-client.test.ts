@@ -232,7 +232,7 @@ describe('completeChat / completeJson', () => {
   it('completeJson gives up with invalid_json after one repair', async () => {
     vi.stubEnv('INCEPTION_API_KEY', 'k');
     mc.setProviderForTests('mercury', fake('mercury', () => Promise.resolve(done('nope'))).p);
-    await expect(mc.completeJson({ model: 'mercury-3', messages: [] }, {})).rejects.toMatchObject({ code: 'invalid_json', status: 502 });
+    await expect(mc.completeJson({ model: 'mercury-3', messages: [] }, {})).rejects.toMatchObject({ code: 'invalid_json', status: 502, rawText: 'nope' });
   });
 });
 

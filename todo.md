@@ -61,7 +61,9 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [x] Real-browser run: ingest real PDFs (incl. scanned) and ask questions end to end (`tests/e2e/kb-live.spec.ts`, KB_LIVE=1)
 - [x] Eval harness pieces: `tests/eval/{types,score,replay}.ts` (10 tests), smoke set (12 items, 4 docs incl. injected HTML), QASPER dev-slice loader (`scripts/kb-eval/load-qasper.ts`)
 - [x] Eval runner `scripts/kb-eval/run.ts` + Mercury baseline: smoke 12/12 grounded, 100% exact citations, p50 4.1 s, $0.0246 total; replay gate in CI
-- [ ] Code review + security review
+- [x] Code review (high): 7 findings, 6 fixed (numeric-derivation guard, reasoning-token double count, no step retry after output, step heartbeat, title plain-text fallback, failover warnings in the KB trace)
+- [ ] Security review
+- [ ] Bare `[n]` in answer prose renders as a chip when n is a citation number (verifier output should use a distinct marker)
 - [ ] Docs: README env vars, ARCHITECTURE KB section
 - [ ] QASPER live slice (8 papers / 22 questions)
 
