@@ -20,6 +20,8 @@ https://github.com/user-attachments/assets/646b2b61-3ae7-42d8-91bd-28699df7b674
 - **Coding agent mode.** A Chat | Code switch opens a Lovable-style builder: chat on the left, live preview and code on the right, file tree, editor with autocomplete, device widths, console, version history and zip download. Previews run in an isolated sandbox. The **Sandbox (React + Vite)** engine runs real TypeScript/React projects in an E2B microVM with a live HMR preview, `npm install`, type checks and dev-server logs.
 - **Browser use (v3).** Turn on Computer → Browser in the composer and the agent drives a real Chromium in an E2B desktop sandbox, reading pages as text accessibility snapshots (works with Mercury). Watch it live in the message, take over, hand back, stop. Risky clicks (pay, buy, delete, send, confirm order), new domains and form submits with password or payment fields stop for your approval; typing into password or card fields is blocked.
 - **Computer use (v3, optional).** Full desktop control with screenshots when an Anthropic key is present (server `ANTHROPIC_API_KEY` or your own in Settings). Typing and key presses always need approval.
+- **Knowledge base agent.** Upload PDFs (scanned pages are OCR'd in the browser with OCRia-nano-1), Word, PowerPoint, Excel/CSV, HTML, Markdown and text into collections, then scope a chat to them. Documents, indexes (BM25 + local embeddings) and the agent's code sandbox (QuickJS-WASM) stay in the browser; the server only relays model calls. Answers carry citation chips that open the exact span in a document viewer; claims are checked against their quotes and the agent abstains when the documents do not say. Per-collection egress modes (local only, snippets, deep scan with consent), a budget meter, evidence ledger and run inspector. Design: [`reports/Browser knowledge base agent.md`](reports/Browser%20knowledge%20base%20agent.md).
+- **Two model providers.** Mercury (Inception) is primary; Cloudflare Workers AI is the optional second provider and failover target.
 - **File attachments.** Attach text, code, CSV, JSON, PDF or DOCX files (drag and drop, paste or picker). Text is extracted in the browser because Mercury 3 is text-only.
 - **Editable code canvas with FIM autocomplete** on every code block in chat (Mercury Edit, fill-in-the-middle).
 - **Voice mode.** Hands-free voice chat with browser speech, or ElevenLabs speech-to-text and text-to-speech with your own key (Realtime Voice Assistant cookbook).
@@ -64,6 +66,12 @@ Open http://localhost:3000.
 | `GLOBAL_CONFIG` / `EDGE_CONFIG` | no | Vercel Global Config connection string. Item `sandbox` = `{ "enabled": true, "maxRunning": 6, "dailyBudgetUsd": 5, "open": false }` overrides policy without a redeploy (`enabled:false` is a kill switch). |
 | `ANTHROPIC_API_KEY` | no | Enables vision computer use for everyone. `AI_VISION_MODEL` overrides the model. |
 | `E2B_TEMPLATE_VITE` / `E2B_TEMPLATE_DESKTOP` | no | Template names (default `dllm-vite-react` / `dllm-desktop`). |
+| `MODEL_PROVIDER` / `FALLBACK_PROVIDER` | no | `mercury` (default) or `cloudflare`. The fallback is tried only before any output was streamed. |
+| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | for Cloudflare | Workers AI account and token. Server only. `CLOUDFLARE_MODEL` / `CLOUDFLARE_DECISION_MODEL` / `CLOUDFLARE_BASE_URL` override the defaults. |
+| `NEXT_PUBLIC_KB_MODEL_BASE` | no | Self-hosted root for KB model files (a folder per Hugging Face repo id). Default: Hugging Face. |
+| `NEXT_PUBLIC_KB_OCR_BASE` / `NEXT_PUBLIC_KB_OCR_SCRIPTS` / `NEXT_PUBLIC_KB_OCR_LAYOUT` | no | OCR model folder, scripts (`latin,cjk,rtl,world`) and LayoutNet tables (`1`). |
+| `NEXT_PUBLIC_KB_ORT_WASM_BASE` | no | onnxruntime-web files. Default: same-origin `/ort/` (copied from `node_modules` by `scripts/copy-ort.mjs` on install, dev and build). |
+| `NEXT_PUBLIC_KB_EMBED` | no | `auto` (WebGPU, else WASM), `webgpu`, `wasm` or `off` (keyword search only). |
 
 Sandbox setup, policy and costs: [docs/v3/SETUP.md](docs/v3/SETUP.md).
 
@@ -76,6 +84,8 @@ Sandbox setup, policy and costs: [docs/v3/SETUP.md](docs/v3/SETUP.md).
 | `npm test` | Unit tests (vitest) |
 | `npm run test:e2e` | End-to-end tests (Playwright) |
 | `npm run typecheck` | TypeScript |
+| `npm run eval -- --set tests/eval/sets/smoke.json --mode live` | Knowledge-base eval against a running server (`--mode record\|replay\|live`, `--model`, `--effort`, `--profile`) |
+| `npm run eval:replay` | KB smoke eval from recordings, offline (CI gate) |
 | `npm run templates:build` | Build the E2B templates (needs `E2B_API_KEY`/`SANDBOX_KEY`; `-- vite\|desktop\|nextjs`, `-- --rollback <name> <tag>`) |
 
 ## Architecture

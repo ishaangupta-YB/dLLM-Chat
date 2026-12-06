@@ -28,37 +28,47 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [x] `/api/kb/step`, `/api/kb/call`, `lib/server/kb-guard.ts` (origin, buckets, caps, allowlist, no body logs)
 - [x] Unit + route tests; live smoke scripts gated on keys
 
-## WS-B: storage + ingestion (Phase 1, 3)
-- [ ] `lib/kb/store/{dexie,opfs,memory,persist}.ts` (KbStore)
-- [ ] Parsers: PDF (pdf.js text layer + bboxes), DOCX (mammoth HTML), PPTX (JSZip), XLSX/CSV, HTML, MD/TXT, images
-- [ ] OCR: LiteParse WASM + OCRia-nano-1 for `needsOcr` pages (G14 rules), batches ≤25 pages
-- [ ] Ingest pipeline: sha256 dedup, canon, chunk, BM25 segment, summary; worker + resumable queue + progress
-- [ ] Golden tests per format; browser check that ingestion makes no network requests (besides model files)
+## WS-B: storage + ingestion (Phase 1, 3) — done: 77 tests incl. 2 real OCRia runs; scanned PDF OCR'd in the browser
+- [x] `lib/kb/store/{dexie,opfs,memory,persist}.ts` (KbStore)
+- [x] Parsers: PDF (pdf.js text layer + bboxes), DOCX (mammoth HTML), PPTX (JSZip), XLSX/CSV, HTML, MD/TXT, images
+- [x] OCR: LiteParse WASM + OCRia-nano-1 for `needsOcr` pages (G14 rules), batches ≤25 pages
+- [x] Ingest pipeline: sha256 dedup, canon, chunk, BM25 segment, summary; worker + resumable queue + progress
+- [x] Golden tests per format; browser check that ingestion makes no network requests (besides model files)
 
-## WS-C: retrieval service + embeddings (Phase 2) — done: BM25 10M tok 2.4 ms/query, 64 MB; vectors 100k×384 8.6 ms; arctic-embed-xs 37–40 chunks/s CPU, recall@10 0.90; browser run pending
+## WS-C: retrieval service + embeddings (Phase 2) — done: BM25 10M tok 2.4 ms/query, 64 MB; vectors 100k×384 8.6 ms; arctic-embed-xs 37–40 chunks/s CPU, recall@10 0.90; ready in Chromium (ORT self-hosted in public/ort)
 - [x] `lib/kb/service/kb-service.ts` (KbService over KbStore; in-process + worker), outline, neighbors, read caps
 - [x] `lib/kb/index/vectors.ts` (binary + int8 rescoring), `lib/kb/embed/*` (transformers.js v4, lazy, WebGPU/WASM)
 - [x] Hybrid = RRF(bm25, semantic); semantic falls back to BM25 until ready
 - [x] Ranking + perf tests
 
-## WS-D: RLM runtime, harness, decisions, verification (Phase 4, 5, 6 logic)
-- [ ] QuickJS-WASM VM in a worker (memory/stack/CPU caps, frozen capabilities, no fetch/Date)
-- [ ] Orchestrator: prompts, one cell per turn, handles, llm_map batching, rlm() depth + pass-through guard, grace turn, submit()
-- [ ] Budgets ledger (reserve-before-call), stuck detection (repeat, novelty, oscillation), safe mode (tool calls)
-- [ ] State machine + IndexedDB checkpoints/resume, gateway (retries, backoff, egress ledger)
-- [ ] Gates G0–G15 with local fallbacks; citations: align + G9 verification; abstain policy
-- [ ] Guardrails: datamarking, injection detector, PII redaction, output link allowlist
-- [ ] Scripted-model tests (syntax error, repeat, oscillation, explosion, budgets, resume), VM escape tests
+## WS-D: RLM runtime, harness, decisions, verification (Phase 4, 5, 6 logic) — done: scripted-model + VM escape tests, live Mercury agent tests
+- [x] QuickJS-WASM VM in a worker (memory/stack/CPU caps, frozen capabilities, no fetch/Date)
+- [x] Orchestrator: prompts, one cell per turn, handles, llm_map batching, rlm() depth + pass-through guard, grace turn, submit()
+- [x] Budgets ledger (reserve-before-call), stuck detection (repeat, novelty, oscillation), safe mode (tool calls)
+- [x] State machine + IndexedDB checkpoints/resume, gateway (retries, backoff, egress ledger)
+- [x] Gates G0–G15 with local fallbacks; citations: align + G9 verification; abstain policy
+- [x] Guardrails: datamarking, injection detector, PII redaction, output link allowlist
+- [x] Scripted-model tests (syntax error, repeat, oscillation, explosion, budgets, resume), VM escape tests
 
-## WS-E: UI (Phase 7 + per-phase UI)
-- [ ] Trace grammar components; KB library panel + ingest progress; + menu entries; scope chips
-- [ ] `useKbAgent` + controller integration (KB-scoped chats run in the browser)
-- [ ] Citation chips, document viewer (highlight), evidence ledger, budget meter, egress disclosure, approvals/clarify, run inspector
-- [ ] e2e with stubbed `/api/kb/*`
+## WS-E: UI (Phase 7 + per-phase UI) — done: 24 UI unit tests, 6 KB e2e (desktop + mobile)
+- [x] Trace grammar components; KB library panel + ingest progress; + menu entries; scope chips
+- [x] `useKbAgent` + controller integration (KB-scoped chats run in the browser)
+- [x] Citation chips, document viewer (highlight), evidence ledger, budget meter, egress disclosure, approvals/clarify, run inspector
+- [x] e2e with stubbed `/api/kb/*`
 
 ## Phase 8: integration, eval, hardening (coordinator)
-- [ ] Merge workstreams; full typecheck/lint/unit/e2e
-- [ ] Real-browser run: ingest real PDFs (incl. scanned) and ask questions end to end
+- [x] Merge workstreams; full typecheck/lint/unit/e2e (unit 1028 passed; e2e 120 passed vs live API)
+- [x] Real-browser run: ingest real PDFs (incl. scanned) and ask questions end to end (`tests/e2e/kb-live.spec.ts`, KB_LIVE=1)
 - [x] Eval harness pieces: `tests/eval/{types,score,replay}.ts` (10 tests), smoke set (12 items, 4 docs incl. injected HTML), QASPER dev-slice loader (`scripts/kb-eval/load-qasper.ts`)
-- [ ] Eval runner `scripts/kb-eval/run.ts` (needs WS-B/C/D) + Mercury baseline run before 2026-12-28
-- [ ] Code review + security review; docs (README env, ARCHITECTURE KB section)
+- [x] Eval runner `scripts/kb-eval/run.ts` + Mercury baseline: smoke 12/12 grounded, 100% exact citations, p50 4.1 s, $0.0246 total; replay gate in CI
+- [ ] Code review + security review
+- [ ] Docs: README env vars, ARCHITECTURE KB section
+- [ ] QASPER live slice (8 papers / 22 questions)
+
+## Open issues (see HANDOFF 2026-12-06)
+- [ ] Root-context compaction for long runs
+- [ ] Over-budget / sensitive-egress approval prompts
+- [ ] Second tab waits for the KB lock instead of failing
+- [ ] Cloudflare Workers AI live check (needs account id + token)
+- [ ] Diffusion canvas lock on finish
+- [ ] Touch: chip hover card stays open behind the viewer

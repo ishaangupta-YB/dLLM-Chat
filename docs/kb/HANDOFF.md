@@ -181,3 +181,43 @@ Newest entries at the bottom. Each workstream appends: what landed (files), how 
 - G9 cannot verify derived numbers such as totals. Possible fixes: let G9 see a "computed from" note, or verify the inputs only.
 - The Web Locks single-tab guard uses `ifAvailable`. A second tab gets a failed run rather than a wait.
 - Egress for observations is counted conservatively: the whole clipped observation counts once the cell has touched any doc text.
+
+## 2026-12-06 coordinator: Phase 8 integration, eval, browser runs
+**Merged.** All five workstreams are on `claude/hopeful-babbage-7zg7s0`; typecheck and lint clean (0 errors, warnings only).
+
+**Fixes made while integrating.**
+- `NEXT_PUBLIC_KB_MODEL_BASE` is one root with a folder per Hugging Face repo id; OCR can be pointed elsewhere with `NEXT_PUBLIC_KB_OCR_BASE` (`lib/kb/ingest/ocr.ts`).
+- Deterministic doc ids for eval (`IngestOptions.docId`) and a `stableBody` normaliser (elapsed seconds in the turn footer) so record/replay hits exactly.
+- The cost meter is priced from `lib/ai/registry.ts` (it read $0 before).
+- G9 sees each quote in about 300 characters of surrounding context, with document and section (`passageInContext`); an uncited sentence whose numbers all come from cited figures by one arithmetic step counts as supported ("computed from cited figures").
+- Citation chips: the verifier renumbers tokens to `[n]`; `components/kb/format.ts` now renders those (an unknown bare `[2021]` stays text).
+- **In-browser embeddings were always off**: onnxruntime-web loaded from jsDelivr imports its `.mjs` through a `blob:` URL, which `script-src` blocks. `scripts/copy-ort.mjs` (postinstall, predev, prebuild) copies the asyncify/jsep builds to `public/ort/` (gitignored) and the embed worker defaults `wasmPaths` to `<origin>/ort/`. jsDelivr is gone from `connect-src`.
+- **Model calls broke after the first `/api/chat` request behind a proxy** (pre-existing on main): importing undici v8 (`lib/agent/net/safe-fetch.ts`) installs its own global dispatcher, which Node's fetch prefers over the `NODE_USE_ENV_PROXY` one. safe-fetch now reinstalls an `EnvHttpProxyAgent` in that case (`tests/unit/agent-proxy-dispatcher.test.ts`).
+
+**Eval (report §6).** `npm run eval -- --set tests/eval/sets/smoke.json --mode record|replay|live …` (vite-node; see `scripts/kb-eval/run.ts`). Mercury baseline, mercury-3 / low effort, recorded in `tests/eval/recordings/smoke/default-mercury-3-low/`:
+
+| Metric | Value |
+|---|---|
+| Grounded accuracy | 12/12 (100%) |
+| Citation exact rate | 100% |
+| Abstention precision / recall | 100% / 100% |
+| Evidence F1 (mean) | 0.82 |
+| Latency p50 / p95 | 4.1 s / 10.8 s |
+| Server calls (median) | 8 |
+| Egress chars median / p95 | 923 / 5,040 |
+| Cost (12 questions) | $0.0246 |
+
+`npm run eval:replay` reproduces it offline (CI gate `--min-grounded 0.9`).
+
+**Browser (Chromium, production build).**
+- `KB_LIVE=1 npx playwright test tests/e2e/kb-live.spec.ts --trace off` → passes in ~25 s: five formats including a scanned PDF OCR'd in the browser (OCRia-nano-1), semantic search ready (arctic-embed-xs on WASM), cited multi-hop answer, viewer highlight on the cited span, OCR-only answer, injected instruction in the HTML not followed, no console errors.
+- Full e2e against the live API: 120 passed, 4 skipped (`npx playwright test --trace off --grep-invert @live`). Unit: 1028 passed, 2 skipped.
+
+**Open issues.**
+- No root-context compaction for very long runs (the budget ledger stops them instead).
+- Approvals cover deep scan and clarifications; there is no over-budget or sensitive-egress approval prompt beyond PII redaction.
+- A second tab running a KB turn fails instead of waiting for the lock.
+- Cloudflare Workers AI is stub-tested only (needs `CLOUDFLARE_ACCOUNT_ID` and a token).
+- Diffusion canvas "lock on finish" was not done (it broke the late-noise test).
+- On touch, the chip hover card stays open behind the viewer sheet.
+- QASPER live slice (`scripts/kb-eval/load-qasper.ts`, 8 papers / 22 questions) not yet run.

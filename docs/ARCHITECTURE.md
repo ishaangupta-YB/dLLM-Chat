@@ -128,3 +128,37 @@ daily cron ─▶ /api/sandbox/reap      E2B webhook ─▶ /api/sandbox/webhook
 | `lib/sandbox/code/*` | Code-mode tools confined to `/home/user/app`, command allow-list, package download threshold, restore. |
 | `lib/sandbox/templates/*`, `scripts/build-templates.ts` | E2B template definitions and builds. |
 | `lib/store/sandbox-store.ts`, `components/computer/*` | In-memory sandbox refs (tokens never persisted), pill, live card, side panel, approval card, Live badge. |
+
+## Knowledge base agent
+
+Design: [`reports/Browser knowledge base agent.md`](../reports/Browser%20knowledge%20base%20agent.md). Contracts: `lib/ai/types.ts`, `lib/kb/contracts.ts`. Build log and open issues: [`docs/kb/HANDOFF.md`](kb/HANDOFF.md).
+
+The agent runs in the browser, next to the documents. The server is a thin relay for model calls.
+
+```
+upload ─▶ ingest worker (parse, OCR, canon, chunk, BM25 shard) ─▶ IndexedDB (Dexie `dllm-kb`) + OPFS
+                                                                        │
+KB-scoped chat turn ─▶ useKbAgent ─▶ runKbAgent (state machine, budgets, gates, RunLog checkpoints)
+                                     ├─ QuickJS-WASM cell ─▶ kb.* primitives ─▶ KB service worker (BM25, vectors, hybrid)
+                                     │                                          └─ embed worker (transformers.js, /ort)
+                                     ├─ POST /api/kb/step  (one streamed model step, NDJSON)  ─┐
+                                     ├─ POST /api/kb/call  (batched llm / decide calls)       ─┴▶ model client ─▶ Mercury | Cloudflare
+                                     └─ verify (align quotes, G9 NLI) ─▶ answer + citations ─▶ chips, viewer, ledger
+```
+
+| Module | Responsibility |
+| --- | --- |
+| `lib/ai/{registry,model-client,decision,config}.ts`, `lib/ai/providers/*` | Provider adapters (Mercury, Cloudflare), capabilities and prices, failover before first output, decision engines. |
+| `app/api/kb/{step,call}`, `lib/server/kb-guard.ts` | Origin check, rate buckets, size caps, tool allowlist; request bodies are never logged. |
+| `lib/kb/store/**` | `KbStore` over Dexie + OPFS (memory store for tests and eval). |
+| `lib/kb/ingest/**` | Format router and parsers, LiteParse + OCRia OCR for image-only pages, sha256 dedup, resumable worker queue. |
+| `lib/kb/service/**`, `lib/kb/index/**`, `lib/kb/embed/**` | Read-only `KbService`: list, outline, read, grep, BM25, semantic, hybrid (RRF), neighbors; embeddings on WebGPU or WASM. |
+| `lib/kb/rlm/**` | QuickJS sandbox, prompts, primitives, HTTP gateway (retries, egress ledger). |
+| `lib/kb/agent/**` | Run loop, state machine, budget ledger, stuck detection, RunLog, event reducer (`apply-event.ts`). |
+| `lib/kb/decide/**` | Gates G0–G15 with local fallbacks. |
+| `lib/kb/cite/**` | Quote alignment, G9 verification, abstain policy. |
+| `lib/kb/guard/**`, `lib/kb/privacy/**` | Spotlighting, injection detection, PII redaction, output link allowlist. |
+| `components/kb/**`, `lib/kb/ui-store.ts` | Library panel, scope chips, trace, citation chips, document viewer, ledger, budget meter, approvals, inspector. |
+| `scripts/kb-eval/**`, `tests/eval/**` | Eval runner, scoring, record/replay, smoke set, QASPER loader. |
+
+Privacy: documents never leave the device in "local only" mode; in "snippets" mode only retrieved passages (capped per question, PII redacted) are sent to the model; "deep scan" asks first. Model files are downloaded from Hugging Face (or a self-hosted root); no document text goes there.
