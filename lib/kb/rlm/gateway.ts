@@ -333,11 +333,13 @@ export function meterGateway(inner: ModelGateway, egress: EgressLedger): ModelGa
  * sub-model prompts, decision state). Primitives and observations are already
  * redacted; this also covers the opening (document summaries) and gate
  * catalogs. Placeholders are stable per value, so the agent restores them in
- * submissions and the final answer.
+ * submissions and the final answer. Only the redactor's configured categories
+ * are replaced; consentGateway (lib/kb/privacy/consent.ts) asks before the
+ * others leave the device.
  */
 export function redactingGateway(inner: ModelGateway, redactor: PiiRedactor): ModelGateway {
-  if (!redactor.enabled) return inner;
-  const r = (s: string) => redactor.redact(s).text;
+  // Checked per call: a sensitive-egress approval can add categories mid-run.
+  const r = (s: string) => (redactor.enabled ? redactor.redact(s).text : s);
   return {
     step(req, onEvent, signal) {
       const messages = req.messages.map((m) => (typeof m.content === 'string' && m.content ? { ...m, content: r(m.content) } : m)) as typeof req.messages;
