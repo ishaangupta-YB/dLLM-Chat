@@ -1,8 +1,8 @@
 // Decision gates: remote engines, allowlist checks, timeouts, budget and
 // local-mode fallbacks, caching, and the local rules.
 import { describe, expect, it } from 'vitest';
-import { LOOKUP_BUDGETS, type DocSummary, type KbAgentEvent, type KbCallRequest, type KbCallResponse } from '@/lib/kb/contracts';
-import { g0Policy, g1Route, g2Scope, g3Decompose, g9Verify, g11Injection, g12Stuck, type GateContext } from '@/lib/kb/decide/gates';
+import { KB_LIMITS, LOOKUP_BUDGETS, type DocSummary, type KbAgentEvent, type KbCallRequest, type KbCallResponse } from '@/lib/kb/contracts';
+import { CATALOG_MAX_CHARS, g0Policy, g1Route, g2Scope, g3Decompose, g9Verify, g11Injection, g12Stuck, type GateContext } from '@/lib/kb/decide/gates';
 import { extractKeywords, g1Local, g2Local, g4Strategy, g9Local, g10Stop, g14Route, g15Effort, rankDocsForQuestion } from '@/lib/kb/decide/local-rules';
 import { MemoryStepCache } from '@/lib/kb/rlm/cache';
 import { BudgetLedger } from '@/lib/kb/rlm/ledger';
@@ -99,6 +99,13 @@ describe('decision gates', () => {
     expect(catalogText).toContain('The Enormous Radio');
     expect(catalogText).toContain('more documents not listed');
     expect(r.value.docIds).toEqual(['target']);
+    // The gate prompt must fit one sub-call item (the server rejects longer ones with 400).
+    const long = lib.map((d) => ({ ...d, summary: 'x'.repeat(200) }));
+    let prompt = '';
+    const big = ctx({ gate: (req) => ((prompt = JSON.stringify(req)), JSON.stringify({ docIds: ['target'], allDocs: false, reason: 'ok' })) });
+    await g2Scope(big.c, 'Who wrote the short story "The Enormous Radio"?', long);
+    expect(prompt.length).toBeGreaterThan(CATALOG_MAX_CHARS * 0.8);
+    expect(prompt.length).toBeLessThan(KB_LIMITS.llmItemChars);
     const ranked = rankDocsForQuestion('enormous radio', lib, 120);
     expect(ranked).toHaveLength(120);
     expect(ranked[0].docId).toBe('target');

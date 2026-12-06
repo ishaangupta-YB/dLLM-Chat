@@ -180,16 +180,26 @@ async function chatJson<T>(ctx: GateContext, signal: AbortSignal, gate: GateId, 
 
 const JSON_CONTRACT = 'Reply with one JSON object that satisfies the schema, and nothing else. Include "reason" in 25 words or fewer.';
 const sys = (role: string) => `${role}\n\n${JSON_CONTRACT}\n${UNTRUSTED_RULE}`;
-/** Catalog of at most `max` docs; for a larger library, the ones most relevant to `question` (rankDocsForQuestion). */
-const catalog = (docs: readonly DocSummary[], max = 60, question?: string) => {
-  const shown = question !== undefined ? rankDocsForQuestion(question, docs, max) : docs.slice(0, max);
-  const more = docs.length > shown.length ? `\n(${docs.length - shown.length} more documents not listed)` : '';
-  return wrapDoc({
-    id: 'catalog',
-    docs: shown.map((d) => d.docId),
-    text:
-      shown.map((d) => `${d.docId} | ${d.title ?? d.name}${d.summary ? ` | ${d.summary.slice(0, 200)}` : ''}`).join('\n') + more,
-  });
+/**
+ * Catalog lines for at most `max` docs and `maxChars` characters (gate prompts
+ * must fit one sub-call item: KB_LIMITS.llmItemChars). For a larger library the
+ * docs most relevant to `question` come first (rankDocsForQuestion).
+ */
+export const CATALOG_MAX_CHARS = 16_000;
+const catalog = (docs: readonly DocSummary[], max = 60, question?: string, maxChars = CATALOG_MAX_CHARS) => {
+  const ranked = question !== undefined ? rankDocsForQuestion(question, docs, max) : docs.slice(0, max);
+  const lines: string[] = [];
+  const ids: string[] = [];
+  let used = 0;
+  for (const d of ranked) {
+    const line = `${d.docId} | ${(d.title ?? d.name).slice(0, 120)}${d.summary ? ` | ${d.summary.slice(0, 200)}` : ''}`;
+    if (used + line.length + 1 > maxChars) break;
+    lines.push(line);
+    ids.push(d.docId);
+    used += line.length + 1;
+  }
+  const more = docs.length > lines.length ? `\n(${docs.length - lines.length} more documents not listed)` : '';
+  return wrapDoc({ id: 'catalog', docs: ids, text: lines.join('\n') + more });
 };
 
 // ---- G0 policy ----------------------------------------------------------------------
