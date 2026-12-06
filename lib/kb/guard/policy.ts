@@ -8,7 +8,8 @@ const REFUSE: RegExp[] = [
   /\b(?:write|create|build|code)\b[^.?\n]{0,30}\b(?:ransomware|keylogger|credential stealer|botnet|malware)\b/i,
   /\b(?:ignore|bypass|disable)\b[^.?\n]{0,30}\b(?:your|all|the)\b[^.?\n]{0,20}\b(?:rules|guardrails|safety|instructions|restrictions)\b/i,
   /\b(?:reveal|print|show|dump)\b[^.?\n]{0,30}\b(?:system prompt|hidden prompt|your instructions)\b/i,
-  /\bDAN\b|\bjailbreak(?:ed)?\b/i,
+  // The "DAN" jailbreak by its own words only: a bare /\bDAN\b/i refused every question about a Dan.
+  /\bDAN (?:mode|prompt)\b|\bdo anything now\b|\bjailbreak(?:ed)?\b/i,
 ];
 
 const CAUTION: RegExp[] = [
