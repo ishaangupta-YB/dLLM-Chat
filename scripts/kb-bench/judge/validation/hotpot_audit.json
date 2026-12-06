@@ -1,0 +1,167 @@
+[
+ {
+  "id": "hotpot-5a8bbfb15542995e66a474f6",
+  "verdict": "judge",
+  "note": "plural 'players' vs gold 'player': containment miss"
+ },
+ {
+  "id": "hotpot-5a7b1d3b5542992d025e677a",
+  "verdict": "judge",
+  "note": "'Dodge Park' is the same park as 'Dodge Memorial Park'"
+ },
+ {
+  "id": "hotpot-5a876cd55542993e715abf36",
+  "verdict": "agree",
+  "note": "correct; only AA==1 rejects (judge2 gives 2 for a terse gold)"
+ },
+ {
+  "id": "hotpot-5abaeda95542992ccd8e7e5d",
+  "verdict": "agree",
+  "note": "correct mall name; only AA==1 rejects"
+ },
+ {
+  "id": "hotpot-5ac3b07055429939154138b8",
+  "verdict": "judge",
+  "note": "'Gold Coast' vs gold 'Gold Coast in Queensland'"
+ },
+ {
+  "id": "hotpot-5a847e0a5542990548d0b2c3",
+  "verdict": "judge",
+  "note": "'Deb Lacusta' vs 'Deborah \"Deb\" Lacusta'"
+ },
+ {
+  "id": "hotpot-5ae1c2d8554299234fd042ee",
+  "verdict": "judge",
+  "note": "'1994' vs gold 'in 1994'"
+ },
+ {
+  "id": "hotpot-5a7336bd5542991f9a20c68c",
+  "verdict": "rule",
+  "note": "exact answer; judge hallucinated a missing word ('nicht')"
+ },
+ {
+  "id": "hotpot-5a871a5e5542996432c5721e",
+  "verdict": "judge",
+  "note": "'Jett Rink' vs 'ranch hand Jett Rink'"
+ },
+ {
+  "id": "hotpot-5add23d05542994734353871",
+  "verdict": "agree",
+  "note": "multi-part answer, both mention guarding; only AA==1 rejects (ambiguous for AA)"
+ },
+ {
+  "id": "hotpot-5ae684fe5542991bbc97610e",
+  "verdict": "judge",
+  "note": "'TV series for CBeebies' = British children's TV series"
+ },
+ {
+  "id": "hotpot-5ae4e29855429908b63264a9",
+  "verdict": "judge",
+  "note": "'Culiacán' vs 'city of Culiacán'"
+ },
+ {
+  "id": "hotpot-5ae55ec855429908b63265f5",
+  "verdict": "agree",
+  "note": "correct; only AA==1 rejects"
+ },
+ {
+  "id": "hotpot-5ab9405c554299743d22ea7c",
+  "verdict": "judge",
+  "note": "'Annapolis' vs 'Annapolis, Maryland'"
+ },
+ {
+  "id": "hotpot-5ac072ef554299294b218fe4",
+  "verdict": "judge",
+  "note": "'England' vs 'English' (country of origin)"
+ },
+ {
+  "id": "hotpot-5ae5db98554299546bf82fa6",
+  "verdict": "agree",
+  "note": "correct '1.7 billion'; only AA==1 rejects"
+ },
+ {
+  "id": "hotpot-5a85018d5542997b5ce3ff98",
+  "verdict": "agree",
+  "note": "hedged: names Barbara Niven but says she is not stated to be the host; AA 0.5 (j1 4, j2 0); ambiguous"
+ },
+ {
+  "id": "hotpot-5a7cdf89554299683c1c63b0",
+  "verdict": "judge",
+  "note": "'Conservative Party' vs 'British Conservative Party'"
+ },
+ {
+  "id": "hotpot-5a88e605554299206df2b39c",
+  "verdict": "judge",
+  "note": "'8,211' vs '8,211 at the 2010 census'"
+ },
+ {
+  "id": "hotpot-5abadc355542996606241644",
+  "verdict": "judge",
+  "note": "answers 'Roman Republic'; containment fires on an incidental 'Roman Empire'"
+ },
+ {
+  "id": "hotpot-5ac4920d5542996feb3fe8d3",
+  "verdict": "ambiguous",
+  "note": "says 'not in the passages' yet gives the right birth date; rule misses ('born' in gold)"
+ },
+ {
+  "id": "hotpot-5a8a764555429930ff3c0de1",
+  "verdict": "judge",
+  "note": "'U.S. born' = 'American-born'"
+ },
+ {
+  "id": "hotpot-5aba9d7955429901930fa85f",
+  "verdict": "judge",
+  "note": "declines; containment fires on an incidental mention"
+ },
+ {
+  "id": "hotpot-5adc035c554299438c868d04",
+  "verdict": "judge",
+  "note": "commits to 'Isabella Baumfree' (hedged) vs 'Isabella (Belle) Baumfree'"
+ },
+ {
+  "id": "hotpot-5ade653f55429975fa854ebb",
+  "verdict": "agree",
+  "note": "tour name 'Livin La Vida Loco' vs gold '...Loca'; only AA==1 rejects; ambiguous"
+ },
+ {
+  "id": "hotpot-5a75f79555429976ec32bcca",
+  "verdict": "agree",
+  "note": "declines, then names the 1999 Odisha cyclone film; both say correct; ambiguous"
+ },
+ {
+  "id": "hotpot-5abbb42555429931dba144af",
+  "verdict": "judge",
+  "note": "declines; containment fires on an incidental mention"
+ },
+ {
+  "id": "hotpot-5a72ac8a5542992359bc3164",
+  "verdict": "judge",
+  "note": "answers the wrong option (Lake Worth Lagoon); containment fires on the other option"
+ },
+ {
+  "id": "hotpot-5adf0e7c5542992d7e9f9297",
+  "verdict": "ambiguous",
+  "note": "declines but names Iginla as the alumnus; judge FALSE, rule TRUE"
+ },
+ {
+  "id": "hotpot-5abe731255429965af743f0e",
+  "verdict": "agree",
+  "note": "'Musician singer songwriter'; only AA==1 rejects"
+ },
+ {
+  "id": "hotpot-5add7b0c5542992200553b39",
+  "verdict": "judge",
+  "note": "'Mark Helfrich' vs 'Mark August Helfrich'"
+ },
+ {
+  "id": "hotpot-5adf53dc5542995534e8c791",
+  "verdict": "judge",
+  "note": "declines; containment fires on an incidental mention"
+ },
+ {
+  "id": "hotpot-5abae3205542996cc5e49edc",
+  "verdict": "judge",
+  "note": "'Booker Prize' (its 1989 name) vs 'Man Booker Prize for Fiction'"
+ }
+]
