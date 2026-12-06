@@ -62,6 +62,17 @@ describe('runKbAgent: scripted model, real QuickJS', () => {
     expect(r.events.some((e) => e.t === 'cell' && e.status === 'error')).toBe(true);
   });
 
+  it('shows why a call failed when the cell dereferences the Failed value', async () => {
+    const kb = await makeKb();
+    const bad = js('const r = kb.read("no-such-doc", {start: 0, end: 10});\nprint(r.text.slice(0, 5));');
+    const gw = scriptedGateway({ steps: [bad, LEAVE_FIND, LEAVE_SUBMIT], decide: decideAll });
+    const r = await runAgent(kb, gw);
+    expect(r.view.status).toBe('ok');
+    const obs = lastUser(gw.steps[1]);
+    expect(obs).toMatch(/TypeError/);
+    expect(obs).toMatch(/✗ kb\.read failed: .*no-such-doc/);
+  });
+
   it('serves a duplicate cell from cache, then stops as stuck:repeat', async () => {
     const kb = await makeKb();
     const gw = scriptedGateway({ steps: [LEAVE_FIND, LEAVE_FIND, LEAVE_FIND, LEAVE_SUBMIT] });

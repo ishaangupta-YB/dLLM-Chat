@@ -237,6 +237,10 @@ export function firstLine(text: string, width = 100): string {
  * Split prose into sentences with their offsets. Keeps citation markers like
  * `[c3]` attached to the sentence they follow. Bullet lines count as sentences.
  */
+// A fragment ending like this is not a sentence end: a title or common
+// abbreviation, a single initial ("F."), or an initialism ("U.S.", "M.F.A.").
+const NO_BREAK_AFTER = /(?:\b(?:mr|mrs|ms|mx|dr|prof|sr|jr|st|mt|ft|gen|col|lt|capt|cmdr|sgt|rev|hon|gov|sen|rep|pres|e\.g|i\.e|etc|vs|cf|al|approx|inc|ltd|co|corp|bros|dept|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)|(?:^|[\s("'“‘])(?:[a-z]\.)*[a-z])\.$/i;
+
 export function splitSentences(text: string): { text: string; start: number; end: number }[] {
   const out: { text: string; start: number; end: number }[] = [];
   // A terminator followed by a non-space (2.5 kg, e.g.x, v1.2) does not end the sentence.
@@ -248,11 +252,16 @@ export function splitSentences(text: string): { text: string; start: number; end
     if (!t) continue;
     out.push({ text: t, start: m.index! + lead, end: m.index! + lead + t.length });
   }
-  // Merge fragments that are only citation markers or very short tails into the previous sentence.
+  // Merge into the previous sentence the fragments that cannot start one: bare
+  // citation markers; a lowercase start ("E! reality series", "M.F.A. starred");
+  // or anything after a title/abbreviation ("Mrs. Eastwood", "Fig. 3") or an
+  // initial/initialism ("John F. Kennedy", "U.S. Army"). Over-merging only joins
+  // two claims under one sentence; over-splitting strands a claim away from its
+  // citation, which verification then rejects as uncited.
   const merged: typeof out = [];
   for (const s of out) {
     const prev = merged[merged.length - 1];
-    if (prev && (/^(\[[^\]]+\]\s*)+$/.test(s.text) || /^[a-z0-9]/.test(s.text) && /\b(e\.g|i\.e|etc|vs|no|fig|p|pp|approx|inc|ltd|dr|mr|ms)\.$/i.test(prev.text))) {
+    if (prev && (/^(\[[^\]]+\]\s*)+$/.test(s.text) || /^[.!?]+$/.test(s.text) || /^[a-z]/.test(s.text) || NO_BREAK_AFTER.test(prev.text) || /^[0-9]/.test(s.text) && /\b(no|nos|p|pp|fig|figs|vol|ch|sec|art|approx|ca|c)\.$/i.test(prev.text))) {
       prev.text = text.slice(prev.start, s.end);
       prev.end = s.end;
     } else merged.push({ ...s });

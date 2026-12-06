@@ -210,6 +210,7 @@ export class Primitives {
       const issue = parsed.error.issues[0];
       const error = `invalid arguments to ${name}: ${issue ? `${issue.path.join('.') || 'args'}: ${issue.message}` : 'bad input'}`;
       this.emitPrim(id, name, rawArgs, 'error', error, started);
+      this.noteFailure(name, error);
       return { ok: false, error };
     }
     const validArgs = parsed.data as unknown[];
@@ -229,12 +230,25 @@ export class Primitives {
       const reply = await this.execute(name, validArgs, id);
       if (LOCAL_CACHEABLE.has(name) && reply.ok) this.deps.actions.storeCall(sig, reply);
       this.emitPrim(id, name, rawArgs, reply.ok ? 'done' : 'error', reply.ok ? summarize(reply) : reply.error, started);
+      if (!reply.ok) this.noteFailure(name, reply.error);
       return reply;
     } catch (e) {
       const error = errorMessage(e);
       this.emitPrim(id, name, rawArgs, 'error', error, started);
+      this.noteFailure(name, error);
       return { ok: false, error };
     }
+  }
+
+  /**
+   * A failed call returns a Failed value in the sandbox, so code that reads
+   * `.text` on it sees only "cannot read property of undefined". Every failure
+   * is also noted under the cell's output with its reason (a few per cell).
+   */
+  private noteFailure(name: string, error: string): void {
+    const shown = this.cellNotes.filter((n) => n.startsWith('✗ ')).length;
+    if (shown < 3) this.cellNotes.push(`✗ ${name} failed: ${error.slice(0, 300)}`);
+    else if (shown === 3) this.cellNotes.push('✗ (more failed calls in this cell not shown)');
   }
 
   private now(): number {

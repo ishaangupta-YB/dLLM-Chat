@@ -585,9 +585,12 @@ export function createKbService(store: KbStore, opts: KbServiceOptions = {}): Lo
       const len = canon.text.length;
       if (!range || typeof range !== 'object') throw kbError('read', 'range must be {start, end}, {page} or {section}.');
       if ('start' in range || 'end' in range) {
-        const { start, end } = range as { start: number; end: number };
+        const { start, end: rawEnd } = range as { start: number; end: number };
+        // Like String.slice, an end past the document reads to its end ("read the
+        // first 3,000 chars" of a short doc); a start outside it is an error.
+        const end = Number.isInteger(rawEnd) && Number.isInteger(start) && start < len ? Math.min(rawEnd, len) : rawEnd;
         if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > len) {
-          throw new RangeError(`kb.read: range [${start}, ${end}) is invalid for document "${docId}" (length ${len}); need integers 0 ≤ start < end ≤ ${len}.`);
+          throw new RangeError(`kb.read: range [${start}, ${rawEnd}) is invalid for document "${docId}" (length ${len}); need integers 0 ≤ start < end, start < ${len}.`);
         }
         return spanText(doc, start, end, maxChars);
       }

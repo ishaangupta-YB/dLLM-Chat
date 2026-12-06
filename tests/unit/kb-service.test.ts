@@ -118,6 +118,10 @@ describe('KbService: reading', () => {
     const sec = await kb.read('report', { section: 'risks' });
     expect(sec.text).toContain('Exchange rate swings');
     expect(sec.text).not.toContain('Outlook');
+    // An end past the document reads to its end (like String.slice); a start past it is an error.
+    const tail = await kb.read('report', { start: report.text.length - 10, end: report.text.length + 5000 });
+    expect(tail).toMatchObject({ end: report.text.length, text: report.text.slice(-10) });
+    await expect(kb.read('report', { start: report.text.length, end: report.text.length + 5 })).rejects.toThrow(/is invalid for document/);
     const sub = await kb.read('report', { section: 'Curr' });
     expect(sub.text).toBe('### Currency\n\nExchange rate swings reduced margins in Europe.');
 
@@ -147,7 +151,8 @@ describe('KbService: reading', () => {
     const len = canons.get('report')!.text.length;
     await expect(kb.read('report', { start: 5, end: 5 })).rejects.toThrow(RangeError);
     await expect(kb.read('report', { start: -1, end: 5 })).rejects.toThrow(/need integers 0 ≤ start < end/);
-    await expect(kb.read('report', { start: 0, end: len + 1 })).rejects.toThrow(new RegExp(`length ${len}`));
+    expect((await kb.read('report', { start: 0, end: len + 1 })).end).toBe(len);
+    await expect(kb.read('report', { start: len, end: len + 1 })).rejects.toThrow(new RegExp(`length ${len}`));
     await expect(kb.read('report', { page: 9 })).rejects.toThrow(/page 9 has no text.*pages 1–4/);
     await expect(kb.read('report', { page: 0 })).rejects.toThrow(/positive integer/);
     await expect(kb.read('long', { page: 1 })).rejects.toThrow(/no page or slide information/);

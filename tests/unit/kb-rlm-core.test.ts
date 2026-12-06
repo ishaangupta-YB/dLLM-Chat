@@ -74,6 +74,17 @@ describe('text helpers', () => {
     for (const x of s) expect(t.slice(x.start, x.end)).toBe(x.text);
   });
 
+  it('does not split at titles, initials, initialisms or mid-sentence "!"', () => {
+    const one = (t: string) => expect(splitSentences(t).map((x) => x.text)).toEqual([t]);
+    one('M.F.A. starred Francesca Eastwood [1], who is known for the E! reality series Mrs. Eastwood & Company [2].');
+    one('The film was directed by John F. Kennedy Jr. and shown in the U.S. Army archives [c1].');
+    one('See Fig. 3 and No. 12 in Dr. Smith et al. [c2].');
+    const t = 'Paris is in France [c1]. Revenue rose 5%. The CEO said so! Is it? Yes. M.F.A. stars Eastwood [c2].';
+    const s = splitSentences(t);
+    expect(s.map((x) => x.text)).toEqual(['Paris is in France [c1].', 'Revenue rose 5%.', 'The CEO said so!', 'Is it?', 'Yes.', 'M.F.A. stars Eastwood [c2].']);
+    for (const x of s) expect(t.slice(x.start, x.end)).toBe(x.text);
+  });
+
   it('footer shows turn, time, calls and egress', () => {
     expect(footer({ turn: 2, maxTurns: 10, seconds: 3.24, calls: 1, maxCalls: 40, egress: 1500, maxEgress: 120_000 })).toBe('[turn 2/10 · 3.2 s · calls 1/40 · egress 1.5k/120k]');
   });
