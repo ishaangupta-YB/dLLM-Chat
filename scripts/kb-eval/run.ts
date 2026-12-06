@@ -8,7 +8,10 @@
 //       [--model mercury-3] [--provider mercury] [--effort low] [--profile lookup]
 //       [--embed arctic|gemma|off] [--decisions auto|local] [--egress snippets]
 //       [--split dev|test] [--only id1,id2] [--limit N] [--concurrency 4] [--repeat 1]
-//       [--tag name] [--out runs/<dir>] [--min-grounded 0.9]
+//       [--tag name] [--out runs/<dir>] [--min-grounded 0.9] [--events]
+//
+// --events also writes every agent event and the root step requests of each item
+// to <out>/events/<id>-r<n>.json (error analysis).
 //
 // Writes <out>/{results.jsonl,summary.json,summary.md}; default out is
 // runs/<date>-<sha>-<tag>-<set>-<mode>[-<split>]. Record/replay recordings live in
@@ -130,6 +133,7 @@ async function main() {
   const only = arg('only')?.split(',').filter(Boolean);
   /** Exit 1 when grounded accuracy falls below this (CI regression gate). */
   const minGrounded = arg('min-grounded') ? Number(arg('min-grounded')) : undefined;
+  const dumpEvents = process.argv.includes('--events');
 
   const set = JSON.parse(readFileSync(setPath, 'utf8')) as EvalSet;
   let items = set.items.filter((it) => (!only || only.includes(it.id)) && (!split || it.split === split));
@@ -195,6 +199,7 @@ async function main() {
   const tag = arg('tag') ?? `${provider ?? 'default'}-${model.replace(/[^a-z0-9.-]+/gi, '_')}-${effort}`;
   const outDir = path.resolve(arg('out') ?? path.join('runs', `${new Date().toISOString().slice(0, 10)}-${sha}${dirty ? '+dirty' : ''}-${tag}-${set.name}-${mode}${split ? `-${split}` : ''}`));
   mkdirSync(outDir, { recursive: true });
+  if (dumpEvents) mkdirSync(path.join(outDir, 'events'), { recursive: true });
   const recordings = process.env.REC_DIR ?? path.resolve('tests/eval/recordings', set.name, `${provider ?? 'default'}-${model.replace(/[^a-z0-9.-]+/gi, '_')}-${effort}`);
 
   const runOne = async (item: EvalItem, r: number) => {
@@ -274,6 +279,7 @@ async function main() {
       outputTokens: view?.usage?.tokensOut,
     };
     const score = scoreItem(item, result, (name) => docTexts.get(`${col}\0${name}`));
+    if (dumpEvents) writeFileSync(path.join(outDir, 'events', `${item.id}-r${r}.json`), JSON.stringify({ events, steps }, null, 1));
     console.log(
       `${item.id}  ${score.grounded ? 'GROUNDED' : score.correct ? 'correct ' : 'wrong   '}  ${result.status}/${result.stoppedBy}  ${(result.ms / 1000).toFixed(1)}s  calls=${calls}  cites=${score.citationExact}/${score.citationTotal}${result.error ? `  error=${result.error}` : ''}`,
     );
