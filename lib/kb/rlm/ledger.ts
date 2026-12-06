@@ -28,9 +28,13 @@ export type ReservableKind = 'turns' | 'subcalls' | 'decisions';
 
 export class BudgetLedger {
   readonly budgets: KbBudgets;
-  readonly maxTokens: number;
+  /** Mutable: an approved over-budget extension raises it. */
+  maxTokens: number;
   private readonly now: () => number;
   private readonly startedAt: number;
+  private pausedAt: number | null = null;
+  private pausedMs = 0;
+  private pauses = 0;
   private readonly priceIn: number;
   private readonly priceOut: number;
   private used = { turns: 0, subcalls: 0, decisions: 0, egressChars: 0, tokensIn: 0, tokensOut: 0, depth: 0 };
@@ -48,8 +52,23 @@ export class BudgetLedger {
     this.priceOut = opts.priceOut ?? 0;
   }
 
+  /** Time spent on the run, not counting pauses (the user answering an approval). */
   get elapsedMs(): number {
-    return this.now() - this.startedAt;
+    const end = this.pausedAt ?? this.now();
+    return end - this.startedAt - this.pausedMs;
+  }
+
+  /** Stop the wall clock while the run waits for the user (nested calls are counted). */
+  pause(): void {
+    if (this.pauses++ === 0) this.pausedAt = this.now();
+  }
+
+  resume(): void {
+    if (this.pauses === 0) return;
+    if (--this.pauses === 0 && this.pausedAt != null) {
+      this.pausedMs += Math.max(0, this.now() - this.pausedAt);
+      this.pausedAt = null;
+    }
   }
 
   /** Subscribe to usage changes (budget events). */
@@ -163,6 +182,58 @@ export class BudgetLedger {
     // completion_tokens already includes reasoning tokens (OpenAI usage semantics).
     this.used.tokensOut += usage.completionTokens || 0;
     this.changed();
+  }
+
+  /**
+   * Raise one budget by `factor` (over-budget approval, HiTL #4) and clear the
+   * trip if it was this kind. Mutates `budgets` in place, so every holder of
+   * the object (orchestrator, footer, budget events) sees the new limit.
+   * Each limit grows to at least `factor - 1` of the old one past what is
+   * already used, so a refused large egress or a long run still gets room.
+   * `dryRun` computes the new limit without applying it (approval text).
+   * Returns the old and new limits, or null for a kind that cannot grow
+   * (depth, decisions).
+   */
+  extend(kind: BudgetKind, factor: number, opts: { dryRun?: boolean } = {}): { from: number; to: number } | null {
+    const f = Math.min(Math.max(factor, 1), 4);
+    const b = this.budgets;
+    const u = this.used;
+    const grow = (limit: number, used: number) => Math.max(limit + 1, Math.ceil(limit * f), Math.ceil(used + limit * (f - 1)));
+    let from: number;
+    let to: number;
+    switch (kind) {
+      case 'turns':
+        from = b.turns;
+        to = grow(b.turns, 0);
+        break;
+      case 'subcalls':
+        from = b.subcalls;
+        to = grow(b.subcalls, u.subcalls);
+        break;
+      case 'egress':
+        from = b.egressChars;
+        to = grow(b.egressChars, u.egressChars);
+        break;
+      case 'wallclock':
+        from = b.wallclockMs;
+        to = grow(b.wallclockMs, this.elapsedMs);
+        break;
+      case 'tokens':
+        from = this.maxTokens;
+        to = grow(this.maxTokens, u.tokensIn + u.tokensOut);
+        break;
+      default:
+        return null;
+    }
+    if (opts.dryRun) return { from, to };
+    if (kind === 'turns') b.turns = to;
+    else if (kind === 'subcalls') b.subcalls = to;
+    else if (kind === 'egress') b.egressChars = to;
+    else if (kind === 'wallclock') b.wallclockMs = to;
+    else this.maxTokens = to;
+    if (this.exhausted === kind) this.exhausted = null;
+    this.changed();
+    return { from, to };
   }
 
   /** Permit a few calls past the limit so the root agent can wrap up. */
