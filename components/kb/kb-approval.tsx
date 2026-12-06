@@ -35,6 +35,7 @@ export function KbApproval({ request }: { request: KbApprovalRequest }) {
 
   const estimate = estimateText(request.estimate);
   const sensitive = request.kind === "sensitive-egress";
+  const overBudget = request.kind === "over-budget";
   return (
     <Confirmation approval={{ id: request.id }} state="approval-requested" data-testid="kb-approval" data-kind={request.kind} className="rounded-xl">
       <ShieldAlertIcon className="size-4" />
@@ -47,21 +48,12 @@ export function KbApproval({ request }: { request: KbApprovalRequest }) {
       <ConfirmationRequest>
         {live && (
           <ConfirmationActions className="flex-wrap">
+            {/* Sensitive egress: declining keeps the data on the device (redacted or cut) and the run goes on. */}
             <ConfirmationAction variant="outline" onClick={() => respond({ id: request.id, type: "denied", reason: "User declined" })}>
-              {sensitive ? "Don't send" : "Not now"}
+              {sensitive ? "Keep on this device" : overBudget ? "Answer with what was found" : "Not now"}
             </ConfirmationAction>
-            {sensitive && (
-              <ConfirmationAction variant="outline" onClick={() => respond({ id: request.id, type: "redact" })}>
-                Redact and send
-              </ConfirmationAction>
-            )}
-            {sensitive && (
-              <ConfirmationAction variant="outline" onClick={() => respond({ id: request.id, type: "approved", scope: "chat" })}>
-                Allow for this chat
-              </ConfirmationAction>
-            )}
             <ConfirmationAction onClick={() => respond({ id: request.id, type: "approved", scope: "once" })}>
-              {request.kind === "over-budget" ? "Continue" : request.kind === "deep-scan" ? "Run deep scan" : "Allow once"}
+              {overBudget ? "Continue" : request.kind === "deep-scan" ? "Run deep scan" : "Send for this question"}
             </ConfirmationAction>
           </ConfirmationActions>
         )}
