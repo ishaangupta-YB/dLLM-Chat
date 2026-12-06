@@ -79,18 +79,22 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 Agents work on disjoint files; agent reports go to `reports/kb-bench/<ws>.md`; only the coordinator commits.
 - [x] Main fast-forwarded after green gates (tsc, eslint, 1033 unit, replay 12/12, build)
 - [x] Protocol pre-registered (datasets, samples, splits, metrics, stats, tuning rules); eval type contract extended (`tests/eval/types.ts`)
-- [ ] B1 datasets (agent): HotpotQA, MultiHop-RAG, FRAMES (+Wikipedia), FinanceBench (+PDFs), BEIR, RAGBench loaders → `bench/sets`, manifests in `tests/eval/manifests`
+- [x] B1 datasets (agent): HotpotQA, MultiHop-RAG, FRAMES (+Wikipedia), FinanceBench (+PDFs), BEIR, RAGBench loaders → `bench/sets`, manifests in `tests/eval/manifests`
 - [ ] B2 retrieval bench (agent): BEIR nDCG@10 for BM25 / dense / hybrid vs published; retrieval tuning proposals
 - [ ] B3 judge + stats (agent): RAGAS on Cloudflare gpt-oss-120b, FRAMES autorater, judge validation (κ), stats library
-- [ ] B4 runner (coordinator): embeddings in Node, concurrency, per-item collections, contexts/tokens capture, eval rate-limit override
+- [x] B4 runner (coordinator): embeddings in Node, concurrency, per-item collections, contexts/tokens capture, eval rate-limit override
 - [ ] B5 baseline: dev ×2 (noise), test ×1
 - [ ] B6 optimise on dev (error analysis → changes → A/B with McNemar)
 - [ ] B7 final test run, analysis, docs
-- [ ] T1 open items (agent, worktree): root-context compaction, over-budget + sensitive-egress approvals, second tab waits for the KB lock
+- [x] T1 open items (merged): root-context compaction, over-budget + sensitive-egress approvals, second tab waits for the KB lock
 - [x] T2 open items (merged 58918bd): no hover card on tap (coarse pointers), frame player locked after finish; kb-ui + ui e2e 23/23 incl. real-API tests on the main dev server
 - [x] T3 Cloudflare Workers AI live check: creds work (`CF_ID`/`CF_TOKEN`), gpt-oss-120b answers
 - [x] T4 security review: 0 critical, 2 high, 5 medium, 4 low (`reports/kb-bench/T4-security.md`)
-- [ ] T5 security fixes (agent, worktree)
+- [x] T5 security fixes (agent; merged on `merge-t5` as dad00c7: gateway order redact → consent → meter → model). Open: CSP img-src for E2B live view, rlm() task string unwrapped
 - [ ] Code review of all new code
 - [x] Decide: extract type hangs upstream (76 s) while noul/choice/score answer <1 s → per-type circuit breaker; Cloudflare chat-JSON decisions fixed (reply shape)
+- [x] Bugs found on dev (fixed, unit-tested): scope list capped at 1,000 docs (99ebd86); G2 catalog by name / over the item cap (2c61e7c); sentence splitter cut answers at "M.F.A.", "Mrs.", "John F.", "E!" so cited claims were judged uncited and correct answers abstained (68eced4); kb.read threw on end > length and Failed values were invisible (68eced4); local G0 refused every question naming a "Dan" (6db4557)
+- [ ] A/B v1c (2c61e7c, clean) vs v2 (68eced4) on HotpotQA dev, then the other sets
+- [ ] Candidates queued: answer-form prompt (4beb375 on merge-t5), G9 deadline (>50% of G9 calls time out at 1.5 s)
+- [ ] Re-record the smoke replay set after the last behaviour change (T5 + prompt changes break `eval:replay` hashes)
 - [ ] Docs: README env vars, ARCHITECTURE KB section, BENCH results
