@@ -198,7 +198,9 @@ test.describe('knowledge base UI', () => {
     await expect(page.getByTestId('kb-scope-chip')).toBeVisible();
   });
 
-  test('mobile: library, cited answer and viewer as a bottom sheet @responsive', async ({ page }) => {
+  test('mobile: library, cited answer and viewer as a bottom sheet @responsive', async ({ page, allowConsole }) => {
+    // Chromium's touch emulation logs this when the sheet's drag handling sees the tap.
+    allowConsole(/Unable to preventDefault inside passive event listener/);
     await installKbFakes(page, { quote: QUOTE, answer: ANSWER });
     await openApp(page, NO_TITLES);
     const card = await createCollectionWithNotes(page);
@@ -208,10 +210,17 @@ test.describe('knowledge base UI', () => {
     await sendMessage(page, 'How much do visitors pay for parking?');
     await waitForIdle(page);
     await shot(page, 'kb-mobile-answer');
-    await lastAssistant(page).getByTestId('kb-citation-chip').click();
+    // A tap opens the viewer only; no hover card is left open behind it.
+    const chip = lastAssistant(page).getByTestId('kb-citation-chip');
+    const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    if (coarse) await chip.tap();
+    else await chip.click();
     const viewer = page.getByTestId('kb-viewer');
     await expect(viewer).toBeVisible();
     await expect(viewer.getByTestId('kb-viewer-highlight')).toHaveText(QUOTE);
+    await page.waitForTimeout(400);
+    // Desktop keeps the hover card (the pointer is still over the chip).
+    if (coarse) await expect(page.getByTestId('kb-citation-card')).toHaveCount(0);
     const box = await viewer.boundingBox();
     const vp = page.viewportSize()!;
     if (vp.width < 768) {

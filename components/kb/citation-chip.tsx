@@ -4,7 +4,7 @@
 // real button: hover or keyboard focus shows the quote, click opens the
 // document viewer on the highlighted span. Verdicts are text badges, never
 // colour alone.
-import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { FileTextIcon, ScanSearchIcon } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +66,11 @@ export function TierBadge({ tier }: { tier: KbCitation["tier"] }) {
   );
 }
 
+/** Touch-first devices have no hover: a tap must open the viewer only, not a card. */
+function isCoarsePointer() {
+  return typeof window !== "undefined" && window.matchMedia("(pointer: coarse), (hover: none)").matches;
+}
+
 /** One citation chip with its hover card. */
 export const CitationChip = memo(function CitationChip({
   citation,
@@ -81,8 +86,17 @@ export const CitationChip = memo(function CitationChip({
   const label = citationLabel(citation);
   const loc = locatorLabel(citation.locator);
   const contentId = `kb-cite-card-${citation.n}`;
+  const [cardOpen, setCardOpen] = useState(false);
+  const onCardOpenChange = useCallback((next: boolean) => {
+    // A tap focuses the button, which would open the card behind the viewer.
+    setCardOpen(next && !isCoarsePointer());
+  }, []);
+  const onOpen = () => {
+    if (isCoarsePointer()) setCardOpen(false);
+    openCitation(citations, citation.n);
+  };
   return (
-    <HoverCard openDelay={120} closeDelay={100}>
+    <HoverCard openDelay={120} closeDelay={100} open={cardOpen} onOpenChange={onCardOpenChange}>
       <HoverCardTrigger asChild>
         <Button
           type="button"
@@ -92,7 +106,7 @@ export const CitationChip = memo(function CitationChip({
           data-n={citation.n}
           aria-label={label}
           aria-current={active ? "true" : undefined}
-          onClick={() => openCitation(citations, citation.n)}
+          onClick={onOpen}
           className={cn(
             "mx-0.5 h-5 min-w-5 -translate-y-px rounded-md px-1 align-baseline font-medium text-[11px] tabular-nums leading-none",
             "text-muted-foreground hover:text-foreground aria-[current=true]:bg-primary/15 aria-[current=true]:text-primary",

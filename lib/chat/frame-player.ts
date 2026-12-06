@@ -49,7 +49,9 @@ export function createFramePlayer({ onFrame, frameMs = 80 }: FramePlayerOptions)
 
   return {
     push(text: string, progress: number) {
-      if (stopped) return;
+      // Locked: after end() the text is final. The clean (p=1) frame is held apart
+      // from the noisy queue, so a late noisy frame can never replace it.
+      if (stopped || ended) return;
       if (progress >= 1) {
         finalText = text;
       } else {
@@ -59,6 +61,7 @@ export function createFramePlayer({ onFrame, frameMs = 80 }: FramePlayerOptions)
     },
     /** Upstream finished. Remaining frames play out, then the final text. */
     end(fallbackFinal?: string) {
+      if (ended) return;
       if (finalText === null && fallbackFinal !== undefined) finalText = fallbackFinal;
       if (finalText === null && queue.length) finalText = queue[queue.length - 1];
       ended = true;
