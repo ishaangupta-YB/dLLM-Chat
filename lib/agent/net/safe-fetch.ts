@@ -3,8 +3,25 @@ import 'server-only';
 // any non-public answer, so the check and the connect use the same IP (no
 // DNS-rebinding gap). Redirects are never followed automatically.
 import dns from 'node:dns';
-import { Agent, fetch as undiciFetch } from 'undici';
+import { Agent, EnvHttpProxyAgent, fetch as undiciFetch, setGlobalDispatcher } from 'undici';
 import { SsrfError, isPublicIp } from './ssrf';
+
+/**
+ * Loading undici v8 installs its own plain global dispatcher, which Node's
+ * built-in fetch then prefers. With NODE_USE_ENV_PROXY=1 that silently drops
+ * the proxy Node set up, so every later fetch in the process (model calls
+ * included) goes direct. Put a proxy-aware dispatcher back.
+ */
+export function restoreEnvProxyDispatcher(
+  env: Record<string, string | undefined> = process.env,
+  install: () => void = () => setGlobalDispatcher(new EnvHttpProxyAgent()),
+): boolean {
+  const proxied = env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy;
+  if (env.NODE_USE_ENV_PROXY !== '1' || !proxied) return false;
+  install();
+  return true;
+}
+restoreEnvProxyDispatcher();
 
 type LookupCb = (err: NodeJS.ErrnoException | null, address?: string | dns.LookupAddress[], family?: number) => void;
 
