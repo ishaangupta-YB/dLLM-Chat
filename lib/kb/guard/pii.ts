@@ -7,6 +7,25 @@
 
 export type PiiType = 'EMAIL' | 'PHONE' | 'CARD' | 'IBAN' | 'SSN' | 'APIKEY';
 
+export const PII_TYPES: readonly PiiType[] = ['EMAIL', 'PHONE', 'CARD', 'IBAN', 'SSN', 'APIKEY'];
+
+/** Plural labels for approvals and notes ("2 email addresses"). Never the values. */
+export const PII_LABELS: Record<PiiType, [string, string]> = {
+  EMAIL: ['email address', 'email addresses'],
+  PHONE: ['phone number', 'phone numbers'],
+  CARD: ['payment card number', 'payment card numbers'],
+  IBAN: ['bank account number (IBAN)', 'bank account numbers (IBAN)'],
+  SSN: ['social security number', 'social security numbers'],
+  APIKEY: ['API key or token', 'API keys or tokens'],
+};
+
+/** "2 email addresses and 1 phone number". */
+export function describePiiCounts(counts: Partial<Record<PiiType, number>>): string {
+  const parts = PII_TYPES.filter((t) => (counts[t] ?? 0) > 0).map((t) => `${counts[t]} ${PII_LABELS[t][counts[t] === 1 ? 0 : 1]}`);
+  if (parts.length <= 1) return parts[0] ?? '';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 interface Rule {
   type: PiiType;
   re: RegExp;
@@ -77,15 +96,70 @@ export interface RedactionResult {
   types: Partial<Record<PiiType, number>>;
 }
 
-/** Reversible, typed redaction with placeholders stable per value. */
+const PLACEHOLDER = /^\[[A-Z]+_\d+\]$/;
+
+/**
+ * Reversible, typed redaction with placeholders stable per value.
+ * `new PiiRedactor(true)` redacts every category (the default), `false` none,
+ * `{ types }` only the listed ones. Categories can be added during a run
+ * (a sensitive-egress approval answered "redact").
+ */
 export class PiiRedactor {
   private byValue = new Map<string, string>();
   private byPlaceholder = new Map<string, string>();
   private counters: Partial<Record<PiiType, number>> = {};
-  readonly enabled: boolean;
+  private readonly types: Set<PiiType>;
 
-  constructor(enabled = true) {
-    this.enabled = enabled;
+  constructor(config: boolean | { types: readonly PiiType[] } = true) {
+    this.types = new Set(config === true ? PII_TYPES : config === false ? [] : config.types.filter((t) => PII_TYPES.includes(t)));
+  }
+
+  /** True when at least one category is redacted. */
+  get enabled(): boolean {
+    return this.types.size > 0;
+  }
+
+  /** Categories this redactor replaces. */
+  get redactedTypes(): PiiType[] {
+    return PII_TYPES.filter((t) => this.types.has(t));
+  }
+
+  /** Categories it lets through. */
+  get keptTypes(): PiiType[] {
+    return PII_TYPES.filter((t) => !this.types.has(t));
+  }
+
+  /** Start redacting more categories (values seen before keep their placeholders). */
+  addTypes(types: readonly PiiType[]): void {
+    for (const t of types) if (PII_TYPES.includes(t)) this.types.add(t);
+  }
+
+  /**
+   * Distinct values per category in `text`, whatever the configuration
+   * (placeholders are not counted). Used to ask before sending categories the
+   * redactor keeps; the values themselves are never returned.
+   */
+  scan(text: string, only?: readonly PiiType[]): Partial<Record<PiiType, number>> {
+    const out: Partial<Record<PiiType, number>> = {};
+    if (!text) return out;
+    const seen = new Set<string>();
+    let rest = text;
+    // Every rule runs (in redact() order) so a card number is not also counted as a
+    // phone number; only the requested categories are counted.
+    for (const rule of RULES) {
+      rest = rest.replace(rule.re, (m) => {
+        if (PLACEHOLDER.test(m)) return m;
+        if (rule.check && !rule.check(m)) return m;
+        const key = `${rule.type}:${m}`;
+        if (!seen.has(key) && (!only || only.includes(rule.type))) {
+          seen.add(key);
+          out[rule.type] = (out[rule.type] ?? 0) + 1;
+        }
+        // Replace like redact() does, so a later rule cannot count the same digits again.
+        return `[${rule.type}_0]`;
+      });
+    }
+    return out;
   }
 
   private placeholder(type: PiiType, value: string): string {
@@ -104,8 +178,9 @@ export class PiiRedactor {
     let count = 0;
     const types: Partial<Record<PiiType, number>> = {};
     for (const rule of RULES) {
+      if (!this.types.has(rule.type)) continue;
       out = out.replace(rule.re, (m) => {
-        if (/^\[[A-Z]+_\d+\]$/.test(m)) return m;
+        if (PLACEHOLDER.test(m)) return m;
         if (rule.check && !rule.check(m)) return m;
         count++;
         types[rule.type] = (types[rule.type] ?? 0) + 1;

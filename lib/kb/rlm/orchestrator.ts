@@ -12,11 +12,15 @@
 //   oscillation        A→B→A→B turn signatures → stuck:oscillation
 //   no novelty         2 empty turns nudge, 3 force the final turn
 //   runaway reply      streamed text >80k or a repeated tail ≥600 chars is cut
+//   long history       root: older turns are replaced by a deterministic summary
+//                      (compact.ts); the system prompt and opening never change
+//   over budget        root: with an approver, ask once per budget kind to extend
+//                      it (HiTL #4); denied → grace call as above
 // Every model step is keyed by a deterministic stepId in the step cache, so a
 // resumed run replays without re-issuing calls.
 import type { ProviderId, WireMessage, WireTool } from '@/lib/ai/types';
 import type { ReasoningEffort } from '@/lib/types';
-import type { DocSummary, EgressMode, KbAgentEvent, KbBudgets, KbService, ModelGateway, SpanText, StopReason } from '../contracts';
+import type { BudgetKind, DocSummary, EgressMode, KbAgentEvent, KbBudgets, KbService, ModelGateway, SpanText, StopReason } from '../contracts';
 import { KB_TOOL_ALLOWLIST } from '../contracts';
 import type { CitationRegistry } from '../cite/registry';
 import type { GateContext } from '../decide/gates';
@@ -26,6 +30,7 @@ import type { PiiRedactor } from '../guard/pii';
 import { wrapDoc } from '../guard/spotlight';
 import type { ChatScratchpad } from '../memory/chat-memory';
 import type { StepCache } from './cache';
+import { buildSummary, COMPACT_SYSTEM, COMPACTION_DEFAULTS, compactPrompt, definitionOf, estimateTokens, findCut, historyChars, summaryDocChars, transcriptOf, type CompactionOptions, type TurnRecord } from './compact';
 import { ActionTracker, EvidenceLedger, NoveltyTracker, turnSignature } from './evidence';
 import { hashOf, seedFrom } from './hash';
 import { BudgetExceeded, type BudgetLedger } from './ledger';
@@ -68,7 +73,29 @@ export interface OrchestratorDeps {
   hints?: P.OpeningInput['hints'];
   recall?: string;
   maxCompletionTokens?: number;
+  /** Root-context compaction (default on, see compact.ts); false turns it off. */
+  compaction?: CompactionOptions | false;
+  /**
+   * Over-budget approval (HiTL #4): asked by the root when `kind` would stop
+   * the run. Returns the old and new limit when the user allowed an extension
+   * (the ledger is already extended), or null. Absent = no approver: budgets
+   * stop the run as before.
+   */
+  requestBudget?: (kind: BudgetKind) => Promise<{ from: number; to: number } | null>;
 }
+
+/** Budgets the root may ask the user to extend. Depth and decisions stay fixed. */
+export const EXTENDABLE_BUDGETS: readonly BudgetKind[] = ['turns', 'subcalls', 'egress', 'wallclock', 'tokens'];
+
+function extendedNote(kind: BudgetKind, to: number): string {
+  const n = (x: number) => x.toLocaleString('en-US');
+  const what =
+    kind === 'turns' ? `${n(to)} turns` : kind === 'subcalls' ? `${n(to)} sub-calls` : kind === 'egress' ? `${n(to)} characters` : kind === 'wallclock' ? `${Math.round(to / 1000)} s` : `${n(to)} tokens`;
+  const name = kind === 'wallclock' ? 'time' : kind === 'subcalls' ? 'sub-call' : kind === 'tokens' ? 'token' : kind === 'turns' ? 'turn' : 'egress';
+  return `\n\n(The user allowed more budget for this question: the ${name} limit is now ${what}. Continue, and submit as soon as you can.)`;
+}
+
+const k1 = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 export interface RootSubmission {
   answer: string;
@@ -317,6 +344,40 @@ export class RlmOrchestrator {
     let extraTurn = false;
     let flagCount = 0;
 
+    // ---- compaction state (root only) -------------------------------------------------
+    const compaction = root && d.compaction !== false ? { ...COMPACTION_DEFAULTS, ...(d.compaction ?? {}) } : null;
+    /** Assistant message → what its turn did. */
+    const records = new Map<WireMessage, TurnRecord>();
+    /** Every turn compacted so far, oldest first. */
+    const compacted: TurnRecord[] = [];
+    const errors: string[] = [];
+    const varDefs = new Map<string, { turn: number; from?: string }>();
+    const markers = new WeakSet<WireMessage>();
+    let compactions = 0;
+    const noteError = (e: string) => {
+      const t = e.replace(/\s+/g, ' ').trim().slice(0, 240);
+      if (!t || errors.includes(t)) return;
+      errors.push(t);
+      if (errors.length > 20) errors.shift();
+    };
+    const record = (msg: WireMessage, r: TurnRecord) => {
+      if (!compaction) return;
+      records.set(msg, r);
+      if (r.error) noteError(`turn ${r.turn}: ${r.error}`);
+      for (const v of r.newVars) varDefs.set(v, { turn: r.turn, from: r.code ? definitionOf(v, r.code) : undefined });
+    };
+    const askedBudget = new Set<BudgetKind>();
+    /** Over-budget approval (root, once per kind). True when the budget was extended. */
+    const extendBudget = async (kind: BudgetKind): Promise<boolean> => {
+      if (!root || !d.requestBudget || d.signal.aborted || askedBudget.has(kind) || !EXTENDABLE_BUDGETS.includes(kind)) return false;
+      askedBudget.add(kind);
+      const r = await d.requestBudget(kind);
+      if (!r || d.signal.aborted) return false;
+      if (kind === 'turns') spec.maxTurns = Math.max(spec.maxTurns + 1, d.budgets.turns);
+      appendToLast(extendedNote(kind, kind === 'turns' ? spec.maxTurns : r.to));
+      return true;
+    };
+
     const finish = (r: Omit<AgentResult, 'turns' | 'safeMode'>): AgentResult => {
       vm?.dispose();
       d.emit({ t: 'span', id: agentSpan, parentId: spec.parentSpanId, label: root ? 'Explored the library' : `Sub-agent: ${spec.task.slice(0, 80)}`, kind: root ? 'phase' : 'subagent', depth: spec.depth, status: r.status === 'failed' ? 'error' : 'done', detail: `${turnsCounted} turn${turnsCounted === 1 ? '' : 's'} · ${r.stoppedBy}` });
@@ -366,6 +427,7 @@ export class RlmOrchestrator {
           return a === 'repair' ? 'continue' : a;
         }
         submitRejects++;
+        for (const p of v.problems) noteError(`submit() rejected: ${p}`);
         if (submitRejects >= 2 || final) {
           const a = await accept({ ...v.salvage, status: 'partial' });
           return a === 'repair' ? 'continue' : a;
@@ -383,13 +445,64 @@ export class RlmOrchestrator {
       return 'continue';
     };
 
+    /** Replace older turns with a summary once the history is over the budget. */
+    const maybeCompact = async () => {
+      if (!compaction || !vm) return;
+      const before = historyChars(messages);
+      if (before <= compaction.maxChars) return;
+      const cut = findCut(messages, compaction.keepTurns, (m) => markers.has(m));
+      if (!cut) return;
+      const block = messages.slice(cut.start, cut.end);
+      for (const m of block) {
+        const r = records.get(m);
+        if (r) compacted.push(r);
+        records.delete(m);
+      }
+      if (!compacted.length) return;
+      const fromTurn = Math.max(1, compacted[0].turn);
+      const toTurn = Math.max(fromTurn, compacted[compacted.length - 1].turn);
+      const live = await vm.vars();
+      const vars = live
+        .map((name) => ({ name, ...varDefs.get(name) }))
+        .sort((a, b) => (a.turn ?? 0) - (b.turn ?? 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+      let modelNotes: string | undefined;
+      if (compaction.summarizer === 'model' && d.egressMode !== 'local') modelNotes = await this.modelNotes(spec.task, block);
+      const input = { task: spec.task, fromTurn, toTurn, vars, citations: d.registry.all(), turns: compacted, errors, evidenceCount: d.evidence.all().length, modelNotes };
+      let summary = buildSummary(input);
+      let docChars = summaryDocChars(summary);
+      if (docChars && !d.ledger.fitsEgress(docChars)) {
+        // Document text in the summary would exceed the egress budget: keep tokens, names and code only.
+        summary = buildSummary({ ...input, modelNotes: undefined, noDocText: true });
+        docChars = summaryDocChars(summary);
+      }
+      if (docChars) d.ledger.reserveEgress(docChars);
+      const marker: WireMessage = { role: 'assistant', content: `(Turns ${fromTurn}–${toTurn} were compacted to save context. Summary below.)` };
+      markers.add(marker);
+      messages.splice(cut.start, cut.end - cut.start, marker, { role: 'user', content: summary });
+      const after = historyChars(messages);
+      compactions++;
+      d.emit({
+        t: 'span',
+        id: `${prefix}:compact${compactions}`,
+        parentId: agentSpan,
+        label: 'Compacted earlier turns',
+        kind: 'phase',
+        depth: spec.depth,
+        status: 'done',
+        detail: `turns ${fromTurn}–${toTurn} summarized${modelNotes ? ' (model notes)' : ''} · ${k1(before)} → ${k1(after)} characters (~${k1(estimateTokens(after))} tokens)`,
+      });
+    };
+
     try {
       vm = await makeVm();
       for (;;) {
         if (d.signal.aborted) return bestPartial('user-abort');
         step++;
-        if (turnsCounted >= spec.maxTurns && !final && !extraTurn) forceFinal('budget:turns', P.LAST_CALL);
-        const why = d.ledger.reason();
+        if (turnsCounted >= spec.maxTurns && !final && !extraTurn && !(await extendBudget('turns'))) forceFinal('budget:turns', P.LAST_CALL);
+        let why = d.ledger.reason();
+        while (why && !graced && !final && (await extendBudget(why))) why = d.ledger.reason();
+        if (d.signal.aborted) return bestPartial('user-abort');
         if (why && !graced) {
           if (!root) return finish({ status: 'failed', value: null, stoppedBy: `budget:${why}`, error: d.ledger.describe(why) });
           graced = true;
@@ -416,6 +529,7 @@ export class RlmOrchestrator {
         d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: 'running' });
 
         // ---- model step -------------------------------------------------------------
+        await maybeCompact();
         const effort = root ? g15Effort({ base: d.effort, complexity: d.complexity, noProgress: novelty.streak > 0, finalSynthesis: final }) : 'low';
         let reply: Awaited<ReturnType<ModelGateway['step']>>;
         let runaway = false;
@@ -441,6 +555,8 @@ export class RlmOrchestrator {
 
         if (safeMode) {
           const out = await this.safeTurn(spec, prims, reply, messages, step, turnSpan);
+          const asst = messages.findLast((m) => m.role === 'assistant');
+          if (asst) record(asst, { turn: turnsCounted, code: reply.toolCalls.map((c) => `${c.name}(${c.args})`).join('; ') || undefined, output: out.kind === 'prose' ? out.text : undefined, docIds: [...prims.docsTouched], newVars: [] });
           d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: 'done' });
           if (out.kind === 'submit') {
             const r = await handleSubmit(out.value);
@@ -466,8 +582,10 @@ export class RlmOrchestrator {
           continue;
         }
 
-        messages.push({ role: 'assistant', content: reply.text });
+        const assistantMsg: WireMessage = { role: 'assistant', content: reply.text };
+        messages.push(assistantMsg);
         if (runaway) {
+          record(assistantMsg, { turn: turnsCounted, error: 'the reply ran away (kept repeating) and was cut off', docIds: [], newVars: [] });
           d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: 'error', detail: 'runaway reply cut off' });
           pushUser(`Your reply ran away (it kept repeating) and was cut off, so nothing ran. Reply with a short note and one \`\`\`js block.\n\n${this.footer(turnsCounted, spec.maxTurns, started)}`);
           continue;
@@ -479,6 +597,7 @@ export class RlmOrchestrator {
         if (code == null) {
           proseReplies++;
           lastProse = reply.text.trim() || lastProse;
+          record(assistantMsg, { turn: turnsCounted, error: 'the reply had no ```js block, so nothing ran', docIds: [], newVars: [] });
           d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: 'done', detail: 'no code block' });
           if ((proseReplies >= 2 || final) && lastProse) {
             const r = await handleSubmit(root ? { answer: lastProse, citations: [], status: 'partial' } : lastProse);
@@ -492,6 +611,7 @@ export class RlmOrchestrator {
         const compiled = await vm.compile(code);
         if (!compiled.ok) {
           syntaxStreak++;
+          record(assistantMsg, { turn: turnsCounted, code, error: compiled.error, docIds: [], newVars: [] });
           d.emit({ t: 'cell', id: `${prefix}:c${step}`, parentId: turnSpan, turn: turnsCounted, code, error: compiled.error, status: 'error', ms: 0 });
           d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: 'error', detail: 'syntax error' });
           if (compileRefunds < 3) {
@@ -521,6 +641,7 @@ export class RlmOrchestrator {
           sig = earlier.signature;
           bodyText = earlier.observation;
           d.emit({ t: 'cell', id: cellId, parentId: turnSpan, turn: turnsCounted, code, stdout: 'identical to an earlier turn: served from cache', status: 'done', ms: 0 });
+          record(assistantMsg, { turn: turnsCounted, code, output: `identical to turn ${earlier.turn} (served from cache)`, docIds: [], newVars: [] });
           if (actions.codeRepeats >= 2 && !final) {
             flagCount++;
             forceFinal('stuck:repeat', '');
@@ -533,6 +654,7 @@ export class RlmOrchestrator {
           if (vm.broken) {
             vm.dispose();
             vm = await makeVm();
+            varDefs.clear();
             notes.push('The sandbox was restarted; earlier variables are gone.');
           }
           d.evidence.noteVars(cell.newVars.length);
@@ -546,6 +668,7 @@ export class RlmOrchestrator {
           sig = turnSignature(prims.callSigs, code);
           d.emit({ t: 'cell', id: cellId, parentId: turnSpan, turn: turnsCounted, code, stdout: clipMiddle(bodyText, 2000), ...(cell.error ? { error: cell.error } : {}), status: cell.error ? 'error' : 'done', ms: Math.round(cell.ms) });
           actions.rememberCode(code, { turn: turnsCounted, observation: bodyText, signature: sig });
+          record(assistantMsg, { turn: turnsCounted, code, output: cell.stdout || cell.value, error: cell.error, docIds, newVars: notes.some((n) => n.startsWith('The sandbox was restarted')) ? [] : cell.newVars });
         }
         d.emit({ t: 'span', id: turnSpan, parentId: agentSpan, label: `Turn ${turnsCounted}`, kind: 'turn', depth: spec.depth, status: cell?.error ? 'error' : 'done' });
         d.emit({ t: 'budget', usage: d.ledger.usage(), budgets: d.budgets });
@@ -599,6 +722,38 @@ export class RlmOrchestrator {
       const msg = e instanceof Error ? e.message : String(e);
       d.emit({ t: 'error', message: msg });
       return { ...bestPartial('error'), error: msg };
+    }
+  }
+
+  /** Optional model-written notes on a compacted block (cached; undefined on any failure). */
+  private async modelNotes(task: string, block: readonly WireMessage[]): Promise<string | undefined> {
+    const d = this.d;
+    const transcript = transcriptOf(block, d.budgets.subcallInputChars);
+    const key = hashOf(d.runId, 'compact', d.subModel ?? d.model, transcript);
+    const cached = await d.cache.get<{ notes: string }>(key);
+    if (cached) return cached.notes;
+    try {
+      d.ledger.reserve('subcalls');
+      try {
+        d.ledger.reserveEgress(summaryDocChars(transcript));
+      } catch (e) {
+        d.ledger.refund('subcalls');
+        throw e;
+      }
+      const res = await d.gateway.llm(
+        { kind: 'llm', provider: d.provider, model: d.subModel, effort: 'low', items: [{ id: 'compact', system: COMPACT_SYSTEM, prompt: compactPrompt(task, transcript), maxCompletionTokens: 700 }] },
+        d.signal,
+      );
+      const r = res.results.find((x) => x.id === 'compact');
+      d.ledger.record(r?.usage);
+      const text = r?.ok ? (r.text ?? '').trim() : '';
+      if (!text) return undefined;
+      const notes = clipMiddle(text, 2_500);
+      await d.cache.put(key, { notes });
+      return notes;
+    } catch (e) {
+      if (d.signal.aborted) throw e;
+      return undefined;
     }
   }
 

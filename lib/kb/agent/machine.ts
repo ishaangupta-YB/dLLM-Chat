@@ -21,6 +21,7 @@ import {
   KB_LIMITS,
   LOOKUP_BUDGETS,
   type AgentState,
+  type BudgetKind,
   type DocSummary,
   type EgressMode,
   type KbAgentEvent,
@@ -38,16 +39,18 @@ import { dropUnsupported, verifyAnswer, type VerifyResult } from '../cite/verify
 import { g0Policy, g1Route, g2Scope, g3Decompose, g7Clarify, g13Capture, type GateContext } from '../decide/gates';
 import type { Complexity } from '../decide/local-rules';
 import { asksForCredentials, sanitizeAnswer, type OutputPolicy } from '../guard/output';
-import { PiiRedactor } from '../guard/pii';
+import { PiiRedactor, type PiiType } from '../guard/pii';
 import { sessionMarker } from '../guard/spotlight';
 import { buildRecall, ChatScratchpad, type ChatMemoryStore } from '../memory/chat-memory';
 import { applyCapture, libraryKey, recallKbNotes, type KbMemoryStore } from '../memory/kb-memory';
+import { consentGateway } from '../privacy/consent';
 import { EgressLedger, type EgressSink } from '../privacy/egress-ledger';
 import { layeredCache, type StepCache } from '../rlm/cache';
 import { EvidenceLedger } from '../rlm/evidence';
 import { meterGateway, redactingGateway } from '../rlm/gateway';
 import { hashOf, seedFrom } from '../rlm/hash';
 import { BudgetLedger } from '../rlm/ledger';
+import type { CompactionOptions } from '../rlm/compact';
 import { RlmOrchestrator, type AgentResult, type RootSubmission } from '../rlm/orchestrator';
 import { describeKb } from '../rlm/prompts';
 import type { VmFactory } from '../rlm/vm';
@@ -70,8 +73,27 @@ export interface KbRunExtras {
   decisions?: 'auto' | 'local';
   /** Start in tool-call (safe) mode. */
   weakModel?: boolean;
-  /** Redact PII before egress (default true). */
-  redactPii?: boolean;
+  /**
+   * Redact PII before egress: true (default) every category, false none, or
+   * `{ types }` only those. Categories left unredacted are only sent after a
+   * sensitive-egress approval (HiTL #3); without one they are redacted.
+   */
+  redactPii?: boolean | { types: PiiType[] };
+  /**
+   * Snippets egress mode: document segments longer than this many characters
+   * need a sensitive-egress approval (denied → cut to this length). Default
+   * off (undefined): the egress budget alone bounds what leaves the device.
+   */
+  snippetConsentChars?: number;
+  /** Root-context compaction for long runs (default on; see lib/kb/rlm/compact.ts). false turns it off. */
+  compaction?: CompactionOptions | false;
+  /**
+   * Over-budget approval (HiTL #4): factor by which an approved budget grows
+   * (default 1.5, clamped to 1.1–3; once per budget kind per question). 0 never asks.
+   */
+  budgetExtension?: number;
+  /** How long a second tab waits for the run's lock before failing (default 60 s). */
+  lockWaitMs?: number;
   chatMemory?: ChatMemoryStore;
   kbMemory?: KbMemoryStore;
   egressSink?: EgressSink;
@@ -102,6 +124,10 @@ export class KbAgentMachine {
   private pending: Promise<void> = Promise.resolve();
   private readonly ctl = new AbortController();
   private stopReason: StopReason | null = null;
+  /** The run's ledger, once created (approvals pause its wall clock). */
+  private ledger: BudgetLedger | null = null;
+  private budgets: KbBudgets | null = null;
+  private hardTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(opts: KbRunInput) {
     this.o = opts;
@@ -165,16 +191,99 @@ export class KbAgentMachine {
       // No UI: deny sensitive actions; proceed on clarify with stated assumptions.
       res = req.kind === 'clarify' ? { id: req.id, type: 'answer', text: '' } : { id: req.id, type: 'denied', reason: 'no approver available' };
     } else {
+      // Time the user spends answering does not count against the run's clocks.
+      this.ledger?.pause();
+      this.disarmHard();
       try {
         res = await this.o.approve(req);
       } catch {
         res = { id: req.id, type: 'denied', reason: 'approval failed' };
+      } finally {
+        this.ledger?.resume();
+        this.armHard();
       }
     }
     this.emit({ t: 'approval_resolved', response: res });
     await this.log?.putApproval(this.o.runId, this.o.chatId, req, res);
     await cache.put(key, res);
     return res;
+  }
+
+  /**
+   * Hard wall-clock stop at 1.5× the budget (the soft stop is the ledger's).
+   * Re-armed after an approval and after a wall-clock extension, from the
+   * ledger's elapsed time (which excludes approval waits).
+   */
+  private armHard(): void {
+    const b = this.budgets;
+    if (!b || this.ctl.signal.aborted) return;
+    this.disarmHard();
+    const hardMs = Math.round(b.wallclockMs * 1.5);
+    const left = this.ledger ? Math.max(hardMs - this.ledger.elapsedMs, Math.round(b.wallclockMs * 0.5)) : hardMs;
+    this.hardTimer = setTimeout(() => {
+      this.stopReason ??= 'budget:wallclock';
+      this.ctl.abort(new Error('hard wall-clock limit'));
+    }, left);
+  }
+
+  private disarmHard(): void {
+    if (this.hardTimer) clearTimeout(this.hardTimer);
+    this.hardTimer = null;
+  }
+
+  /** Show an event in the UI without logging it (it is not part of the run: lock waits). */
+  private notify(e: KbAgentEvent): void {
+    this.view = applyKbEvent(this.view, e);
+    try {
+      this.o.emit(e);
+    } catch {
+      /* a UI listener must not break the run */
+    }
+  }
+
+  /**
+   * Another tab holds this run's lock: wait for it (visible as a trace span),
+   * until the user stops or `lockWaitMs` passes; then fail as before.
+   */
+  private async waitForLock(locks: LockManager, name: string): Promise<KbRunView> {
+    const o = this.o;
+    const waitMs = Math.max(0, o.lockWaitMs ?? 60_000);
+    const span = { t: 'span' as const, id: `${o.runId}:lock`, label: 'Waiting for another tab to finish this question', kind: 'phase' as const, depth: 0 };
+    this.notify({ ...span, status: 'running', detail: `Another tab is running it; waiting up to ${Math.round(waitMs / 1000)} s.` });
+    const ctl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctl.abort(new Error('lock wait timed out'));
+    }, waitMs);
+    const onStop = () => ctl.abort(this.ctl.signal.reason);
+    if (this.ctl.signal.aborted) onStop();
+    else this.ctl.signal.addEventListener('abort', onStop, { once: true });
+    let acquired = false;
+    try {
+      return await locks.request(name, { signal: ctl.signal }, async () => {
+        acquired = true;
+        clearTimeout(timer);
+        this.notify({ ...span, status: 'done', detail: 'The other tab finished.' });
+        return this.runInner();
+      });
+    } catch (e) {
+      if (acquired) throw e;
+      if (timedOut) {
+        this.notify({ ...span, status: 'error', detail: 'Gave up waiting.' });
+        throw new Error('This run is already active in another tab.');
+      }
+      if (this.stopReason === 'user-abort' || this.ctl.signal.aborted) {
+        // Stopped while waiting: nothing ran, nothing to log.
+        this.notify({ ...span, status: 'error', detail: 'Stopped while waiting.' });
+        this.notify({ t: 'finish', status: 'partial', stoppedBy: 'user-abort' });
+        return this.view;
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+      this.ctl.signal.removeEventListener('abort', onStop);
+    }
   }
 
   async run(): Promise<KbRunView> {
@@ -189,11 +298,11 @@ export class KbAgentMachine {
     const lock = typeof navigator !== 'undefined' && (navigator as Navigator & { locks?: LockManager }).locks;
     try {
       if (lock) {
-        // Only one tab drives a run.
-        return await lock.request(`kb-run:${o.runId}`, { ifAvailable: true }, async (l) => {
-          if (!l) throw new Error('This run is already active in another tab.');
-          return this.runInner();
-        });
+        // Only one tab drives a run; a second tab waits for the first (lockWaitMs).
+        const name = `kb-run:${o.runId}`;
+        const got = await lock.request(name, { ifAvailable: true }, async (l) => (l ? { view: await this.runInner() } : null));
+        if (got) return got.view;
+        return await this.waitForLock(lock, name);
       }
       return await this.runInner();
     } catch (e) {
@@ -217,20 +326,23 @@ export class KbAgentMachine {
     await this.transition('precheck');
 
     // Hard wall-clock stop at 1.5× the budget (the soft stop is the ledger's).
-    const hard = setTimeout(() => {
-      this.stopReason ??= 'budget:wallclock';
-      this.ctl.abort(new Error('hard wall-clock limit'));
-    }, Math.round(budgets.wallclockMs * 1.5));
+    this.budgets = budgets;
+    this.armHard();
     try {
       // Cost meter: priced at the root model's rates (sub-calls and decisions
       // usually run on the same or a cheaper model, so this is an upper bound).
       const price = getModelSpec(o.model)?.caps;
       const ledger = new BudgetLedger(budgets, { now, maxTokens: o.maxTokens, priceIn: price?.priceIn, priceOut: price?.priceOut });
+      this.ledger = ledger;
       const egress = new EgressLedger({ runId: o.runId, now, sink: o.egressSink });
       egress.onRecord((r) => this.emit({ t: 'egress', chars: r.chars, purpose: r.purpose, docIds: r.docIds, at: r.at }));
-      const redactor = new PiiRedactor(o.redactPii !== false);
-      const metered = meterGateway(redactingGateway(o.gateway, redactor), egress);
+      const redactor = new PiiRedactor(o.redactPii ?? true);
       const cache = layeredCache(this.log ? runLogCache(this.log, o.runId) : undefined);
+      // Sensitive egress (HiTL #3): asks before PII categories the redactor keeps, or
+      // (opt-in) passages longer than a snippet, leave the device. Innermost, so it
+      // sees each payload as it would be sent.
+      const consent = consentGateway(o.gateway, { runId: o.runId, redactor, ask: (req) => this.approve(req, cache), egressMode: () => egressMode, maxSnippetChars: o.snippetConsentChars });
+      const metered = meterGateway(redactingGateway(consent, redactor), egress);
       const local = egressMode === 'local';
       const gates: GateContext = {
         runId: o.runId,
@@ -367,6 +479,8 @@ export class KbAgentMachine {
         },
         recall: recall || undefined,
         maxCompletionTokens: o.maxCompletionTokens,
+        compaction: o.compaction,
+        requestBudget: o.approve && o.budgetExtension !== 0 ? (kind) => this.requestBudget(kind, ledger, cache) : undefined,
       });
 
       let lastVerify: { submission: RootSubmission; result: VerifyResult } | null = null;
@@ -435,8 +549,47 @@ export class KbAgentMachine {
       }
       return this.finishAnswer({ text, citations, status, stoppedBy, unanswered }, finishStats, sanitizeOpts(o.outputPolicy));
     } finally {
-      clearTimeout(hard);
+      this.disarmHard();
+      this.budgets = null;
     }
+  }
+
+  /**
+   * Over-budget approval (HiTL #4), asked by the root agent once per budget
+   * kind: offers to raise the limit by `budgetExtension` (default 1.5×).
+   * Returns the applied extension, or null (denied → the run stops as before).
+   */
+  private async requestBudget(kind: BudgetKind, ledger: BudgetLedger, cache: StepCache): Promise<{ from: number; to: number } | null> {
+    const factor = Math.min(Math.max(this.o.budgetExtension ?? 1.5, 1.1), 3);
+    const plan = ledger.extend(kind, factor, { dryRun: true });
+    if (!plan) return null;
+    const delta = plan.to - plan.from;
+    const fmt = (n: number) => n.toLocaleString('en-US');
+    const copy: Record<string, { title: string; more: string; estimate?: KbApprovalRequest['estimate'] }> = {
+      turns: { title: 'Allow more turns for this question?', more: `up to ${fmt(plan.to)} turns (${fmt(delta)} more)` },
+      subcalls: { title: 'Allow more model calls for this question?', more: `up to ${fmt(plan.to)} sub-calls`, estimate: { subcalls: delta } },
+      egress: { title: 'Send more document text for this question?', more: `up to ${fmt(plan.to)} characters of document text in total`, estimate: { egressChars: delta } },
+      wallclock: { title: 'Allow more time for this question?', more: `up to ${Math.round(plan.to / 1000)} s in total`, estimate: { seconds: Math.round(delta / 1000) } },
+      tokens: { title: 'Allow more tokens for this question?', more: `up to ${fmt(plan.to)} tokens in total` },
+    };
+    const c = copy[kind];
+    if (!c) return null;
+    const why = ledger.describe(kind);
+    const res = await this.approve(
+      {
+        id: `${this.o.runId}:over-budget:${kind}`,
+        kind: 'over-budget',
+        title: c.title,
+        detail: `${why.charAt(0).toUpperCase()}${why.slice(1)}. Continue with ${c.more}? If not, the answer is built from what was found so far.`,
+        ...(c.estimate ? { estimate: c.estimate } : {}),
+      },
+      cache,
+    );
+    if (res.type !== 'approved' || this.ctl.signal.aborted) return null;
+    const applied = ledger.extend(kind, factor);
+    if (kind === 'wallclock') this.armHard();
+    this.emit({ t: 'budget', usage: ledger.usage(), budgets: ledger.budgets });
+    return applied;
   }
 
   /** Cite the top evidence entries for a partial or abstained answer. */
