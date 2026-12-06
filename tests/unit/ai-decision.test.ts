@@ -218,6 +218,17 @@ describe('getDecisionProvider', () => {
     expect(decide.ask).toHaveBeenCalledTimes(2);
   });
 
+  it('keys the breaker by question type', async () => {
+    const t = 5_000_000;
+    const decide = { engine: 'decide' as const, ask: vi.fn().mockRejectedValueOnce(new UpstreamError('slow', 504, 'upstream_504')).mockResolvedValue({ engine: 'decide', answers: [], ms: 1 }) };
+    const fallback = { engine: 'chat-json' as const, ask: vi.fn().mockResolvedValue({ engine: 'chat-json', answers: [], ms: 1 }) };
+    const p = new d.DecideWithFallback(decide, fallback, () => t);
+    await p.ask({ state: 's', questions: [REQ.questions[3]] }); // extract fails → extract down
+    await expect(p.ask({ state: 's', questions: [REQ.questions[0]] })).resolves.toMatchObject({ engine: 'decide' }); // noul still on Decide
+    await expect(p.ask({ state: 's', questions: [REQ.questions[0], REQ.questions[3]] })).resolves.toMatchObject({ engine: 'chat-json' });
+    expect(decide.ask).toHaveBeenCalledTimes(2);
+  });
+
   it('does not trip the breaker on a caller error', async () => {
     const bad = Object.assign(new UpstreamError('bad', 400, 'bad_request'), { code: 'bad_request' });
     const decide = { engine: 'decide' as const, ask: vi.fn().mockRejectedValueOnce(bad).mockResolvedValue({ engine: 'decide', answers: [], ms: 1 }) };

@@ -417,15 +417,18 @@ export class ChatJsonAdapter implements DecisionProvider {
 // ---- Selection --------------------------------------------------------------
 
 /**
- * Circuit breaker shared by every DecideWithFallback in this server instance:
- * after Decide fails in a way that warrants the fallback, decisions skip it
- * for DECIDE_COOLDOWN_MS instead of paying its retries again on every call.
+ * Circuit breaker shared by every DecideWithFallback in this server instance,
+ * per question type: after Decide fails in a way that warrants the fallback,
+ * requests containing any of that request's types skip Decide for
+ * DECIDE_COOLDOWN_MS instead of paying its retries again. Per type because
+ * Decide can fail for one type only (live, 2026-12-06: extract hung for 76 s
+ * while noul/choice/score answered in under a second).
  */
 export const DECIDE_COOLDOWN_MS = 60_000;
-let decideDownUntil = 0;
+const decideDownUntil = new Map<DecisionQuestion['type'], number>();
 
 export function resetDecideBreaker(): void {
-  decideDownUntil = 0;
+  decideDownUntil.clear();
 }
 
 /** Decide first; on a failure that is not the caller's fault, answer with chat JSON instead. */
@@ -439,7 +442,8 @@ export class DecideWithFallback implements DecisionProvider {
   ) {}
 
   async ask(req: DecisionRequest): Promise<DecisionResult> {
-    if (this.now() < decideDownUntil) return this.fallback.ask(req);
+    const types = [...new Set(req.questions.map((q) => q.type))];
+    if (types.some((t) => this.now() < (decideDownUntil.get(t) ?? 0))) return this.fallback.ask(req);
     try {
       return await this.decide.ask(req);
     } catch (err) {
@@ -448,8 +452,8 @@ export class DecideWithFallback implements DecisionProvider {
       const ours = (err as { code?: unknown }).code === 'bad_request';
       const fallbackWorthy = !ours && (isRetryable(err) || isGone(err, 'mercury') || status === 413 || status === 422 || status === 502);
       if (!fallbackWorthy) throw err;
-      decideDownUntil = this.now() + DECIDE_COOLDOWN_MS;
-      console.warn(`[ai] Decide failed; answering decisions with chat JSON for the next ${DECIDE_COOLDOWN_MS / 1000} s`);
+      for (const t of types) decideDownUntil.set(t, this.now() + DECIDE_COOLDOWN_MS);
+      console.warn(`[ai] Decide failed (${types.join(', ')}); answering those with chat JSON for the next ${DECIDE_COOLDOWN_MS / 1000} s`);
       return this.fallback.ask(req);
     }
   }
