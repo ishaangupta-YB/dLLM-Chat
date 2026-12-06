@@ -87,7 +87,10 @@ Agents work on disjoint files; agent reports go to `reports/kb-bench/<ws>.md`; o
 - [ ] B6 optimise on dev (error analysis → changes → A/B with McNemar)
 - [ ] B7 final test run, analysis, docs
 - [ ] T1 open items (agent, worktree): root-context compaction, over-budget + sensitive-egress approvals, second tab waits for the KB lock
-- [ ] T2 open items (agent, worktree): touch chip hover card, diffusion canvas lock on finish (without breaking the late-noise test)
+- [x] T2 open items (merged 58918bd): no hover card on tap (coarse pointers), frame player locked after finish; kb-ui + ui e2e 23/23 incl. real-API tests on the main dev server
 - [x] T3 Cloudflare Workers AI live check: creds work (`CF_ID`/`CF_TOKEN`), gpt-oss-120b answers
-- [ ] T4 security review (agent, read-only) + code review of all new code
+- [x] T4 security review: 0 critical, 2 high, 5 medium, 4 low (`reports/kb-bench/T4-security.md`)
+- [ ] T5 security fixes (agent, worktree)
+- [ ] Code review of all new code
+- [x] Decide: extract type hangs upstream (76 s) while noul/choice/score answer <1 s → per-type circuit breaker; Cloudflare chat-JSON decisions fixed (reply shape)
 - [ ] Docs: README env vars, ARCHITECTURE KB section, BENCH results
