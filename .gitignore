@@ -54,3 +54,6 @@ runs/
 
 # onnxruntime-web runtime copied by scripts/copy-ort.mjs
 /public/ort/
+
+# benchmark data and built sets (see docs/kb/BENCH.md)
+bench/

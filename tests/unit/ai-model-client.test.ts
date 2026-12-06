@@ -55,6 +55,8 @@ beforeEach(() => {
   vi.stubEnv('INCEPTION_API_KEY', '');
   vi.stubEnv('DLLM_API_KEY', '');
   vi.stubEnv('CLOUDFLARE_API_TOKEN', '');
+  vi.stubEnv('CF_TOKEN', '');
+  vi.stubEnv('CF_ID', '');
   vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', '');
   vi.stubEnv('CLOUDFLARE_BASE_URL', '');
   vi.stubEnv('MODEL_PROVIDER', '');

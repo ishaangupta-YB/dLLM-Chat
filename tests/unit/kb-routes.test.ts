@@ -37,6 +37,8 @@ const stepBody = { model: 'mercury-3', effort: 'low', messages: [{ role: 'system
 beforeEach(() => {
   vi.stubEnv('INCEPTION_API_KEY', 'k');
   vi.stubEnv('CLOUDFLARE_API_TOKEN', '');
+  vi.stubEnv('CF_TOKEN', '');
+  vi.stubEnv('CF_ID', '');
   vi.stubEnv('MODEL_PROVIDER', '');
   resetKbBuckets();
   resetProviderHealth();

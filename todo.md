@@ -1,6 +1,6 @@
 # todo: in-browser knowledge-base agent (single source of truth)
 
-Branch: `claude/hopeful-babbage-7zg7s0` (never `main`). Design: `reports/Browser knowledge base agent.md`.
+Branch: `claude/stoic-planck-2r8hp4` (continues `claude/hopeful-babbage-7zg7s0`; `main` fast-forwarded to bc6ea02 on 2026-12-06 at the owner's request). Design: `reports/Browser knowledge base agent.md`.
 Contracts: `lib/ai/types.ts`, `lib/kb/contracts.ts` (change only with a note in `docs/kb/HANDOFF.md`).
 Handoffs and per-workstream notes: `docs/kb/HANDOFF.md`. Earlier v3 todo: `docs/v3/TODO.md`.
 
@@ -74,3 +74,20 @@ Legend: [ ] todo · [~] in progress · [x] done (with test evidence in HANDOFF)
 - [ ] Cloudflare Workers AI live check (needs account id + token)
 - [ ] Diffusion canvas lock on finish
 - [ ] Touch: chip hover card stays open behind the viewer
+
+## Phase 9: benchmark + optimisation (coordinator, 2026-12-06) — protocol: `docs/kb/BENCH.md`
+Agents work on disjoint files; agent reports go to `reports/kb-bench/<ws>.md`; only the coordinator commits.
+- [x] Main fast-forwarded after green gates (tsc, eslint, 1033 unit, replay 12/12, build)
+- [x] Protocol pre-registered (datasets, samples, splits, metrics, stats, tuning rules); eval type contract extended (`tests/eval/types.ts`)
+- [ ] B1 datasets (agent): HotpotQA, MultiHop-RAG, FRAMES (+Wikipedia), FinanceBench (+PDFs), BEIR, RAGBench loaders → `bench/sets`, manifests in `tests/eval/manifests`
+- [ ] B2 retrieval bench (agent): BEIR nDCG@10 for BM25 / dense / hybrid vs published; retrieval tuning proposals
+- [ ] B3 judge + stats (agent): RAGAS on Cloudflare gpt-oss-120b, FRAMES autorater, judge validation (κ), stats library
+- [ ] B4 runner (coordinator): embeddings in Node, concurrency, per-item collections, contexts/tokens capture, eval rate-limit override
+- [ ] B5 baseline: dev ×2 (noise), test ×1
+- [ ] B6 optimise on dev (error analysis → changes → A/B with McNemar)
+- [ ] B7 final test run, analysis, docs
+- [ ] T1 open items (agent, worktree): root-context compaction, over-budget + sensitive-egress approvals, second tab waits for the KB lock
+- [ ] T2 open items (agent, worktree): touch chip hover card, diffusion canvas lock on finish (without breaking the late-noise test)
+- [x] T3 Cloudflare Workers AI live check: creds work (`CF_ID`/`CF_TOKEN`), gpt-oss-120b answers
+- [ ] T4 security review (agent, read-only) + code review of all new code
+- [ ] Docs: README env vars, ARCHITECTURE KB section, BENCH results

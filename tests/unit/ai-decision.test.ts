@@ -37,6 +37,8 @@ const LIVE = {
 beforeEach(() => {
   vi.stubEnv('INCEPTION_API_KEY', '');
   vi.stubEnv('CLOUDFLARE_API_TOKEN', '');
+  vi.stubEnv('CF_TOKEN', '');
+  vi.stubEnv('CF_ID', '');
   vi.stubEnv('MODEL_PROVIDER', '');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });

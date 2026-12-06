@@ -8,8 +8,8 @@ import 'server-only';
 //   FALLBACK_PROVIDER          mercury | cloudflare | none. Default: the other
 //                              provider when its credentials exist.
 //   INCEPTION_API_KEY          Mercury (DLLM_API_KEY is the legacy name)
-//   CLOUDFLARE_ACCOUNT_ID      Workers AI account
-//   CLOUDFLARE_API_TOKEN       Workers AI token (Workers AI: Read + Edit)
+//   CLOUDFLARE_ACCOUNT_ID      Workers AI account (alias: CF_ID)
+//   CLOUDFLARE_API_TOKEN       Workers AI token (Workers AI: Read + Edit) (alias: CF_TOKEN)
 //   CLOUDFLARE_BASE_URL        override, e.g. an AI Gateway URL ending in /v1 or /compat
 //   CLOUDFLARE_MODEL           default chat/agent model (default gpt-oss-120b)
 //   CLOUDFLARE_DECISION_MODEL  decisions and small JSON calls (default gpt-oss-20b)
@@ -48,11 +48,11 @@ export interface CloudflareConfig {
 
 /** Workers AI settings, or null when the account id/token (or base URL) are missing. */
 export function cloudflareConfig(): CloudflareConfig | null {
-  const token = env('CLOUDFLARE_API_TOKEN');
+  const token = env('CLOUDFLARE_API_TOKEN') ?? env('CF_TOKEN');
   if (!token) return null;
   const override = env('CLOUDFLARE_BASE_URL');
   if (override) return { baseUrl: override.replace(/\/+$/, ''), token };
-  const account = env('CLOUDFLARE_ACCOUNT_ID');
+  const account = env('CLOUDFLARE_ACCOUNT_ID') ?? env('CF_ID');
   if (!account || !/^[A-Za-z0-9]{1,64}$/.test(account)) return null;
   return { baseUrl: `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`, token };
 }
