@@ -51,6 +51,12 @@ describe('citation markers', () => {
     ]);
   });
 
+  it('leaves an escaped prose \\[2\\] as text even when 2 is a citation', () => {
+    expect(citationsToMarkdown('Owner is Tomasz [2]. See step \\[2\\] of the list.', [cite(1), cite(2)])).toBe(
+      'Owner is Tomasz [2](#kb-cite-2). See step \\[2\\] of the list.',
+    );
+  });
+
   it('ignores plain [1] unless bareNumbers, and markdown links', () => {
     expect(parseCitationMarkers('see [1] and [c2](http://x)')).toEqual([{ type: 'text', text: 'see [1] and [c2](http://x)' }]);
     expect(parseCitationMarkers('see [1]', { bareNumbers: true })[1]).toEqual({ type: 'cite', ns: [1], raw: '[1]' });

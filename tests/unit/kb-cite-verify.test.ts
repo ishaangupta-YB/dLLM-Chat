@@ -46,6 +46,9 @@ describe('CitationRegistry', () => {
     expect(r.text).toBe('One [1]. Two [2].');
     expect(r.citations.map((c) => c.docName)).toEqual(['notes.txt', 'handbook.md']);
     expect(reg.unknownTokens('see [c99]', [])).toEqual(['c99']);
+    // Prose "[2]" is escaped so it cannot become a citation chip; code is untouched.
+    const p = reg.renumber(`See step [2] of the checklist [${a.token}]. Links [3](x) stay. \`arr[2]\``, () => 'supported');
+    expect(p.text).toBe('See step \\[2\\] of the checklist [1]. Links [3](x) stay. `arr[2]`');
   });
 });
 

@@ -94,7 +94,14 @@ export class CitationRegistry {
         ...(c.locator.bboxes ? { bboxes: c.locator.bboxes } : {}),
       });
     }
-    const out = text.replace(TOKEN_RE, (_m, list: string) => {
+    // Display markers are bare "[n]", so a "[2]" the answer already had in its
+    // prose (a step number, a reference) would read as citation 2. Escape it
+    // first; markdown still shows "[2]". Code spans and fences are left alone.
+    const prose = text
+      .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+      .map((piece, i) => (i % 2 === 1 ? piece : piece.replace(/(?<!\\)\[(\d+(?:\s*,\s*\d+)*)\](?![(:])/g, '\\[$1\\]')))
+      .join('');
+    const out = prose.replace(TOKEN_RE, (_m, list: string) => {
       const nums = [...new Set(list.split(',').map((t) => order.get(t.trim())).filter((n): n is number => n != null))];
       return nums.map((n) => `[${n}]`).join('');
     });
