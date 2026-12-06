@@ -57,3 +57,4 @@ runs/
 
 # benchmark data and built sets (see docs/kb/BENCH.md)
 bench/
+__pycache__/
