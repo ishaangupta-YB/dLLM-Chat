@@ -48,6 +48,7 @@ afterEach(() => {
   inception.fetch.mockReset();
   mc.setProviderForTests('mercury', undefined);
   mc.resetProviderHealth();
+  d.resetDecideBreaker();
 });
 
 describe('DecideAdapter', () => {
@@ -154,6 +155,23 @@ describe('ChatJsonAdapter', () => {
     expect(r.usage?.promptTokens).toBe(6);
   });
 
+  it('accepts an id-keyed object reply (models without enforced json_schema)', async () => {
+    const reply = JSON.stringify({ billing: { answer: 'yes', confidence: 0.75, quotes: [] }, team: { answer: 'Support', confidence: 0.6, quotes: [] } });
+    const s = scripted([reply]);
+    mc.setProviderForTests('mercury', s.p);
+    const r = await new d.ChatJsonAdapter({ provider: 'mercury' }).ask({ state: 's', questions: [REQ.questions[0], REQ.questions[1]] });
+    expect(s.calls).toHaveLength(1);
+    expect(r.answers).toEqual([
+      { id: 'billing', type: 'noul', p: 0.75 },
+      { id: 'team', type: 'choice', choice: 'Support', p: 0.6 },
+    ]);
+    // Unknown keys or non-object values are left alone (validation → repair).
+    const ids = new Map([['billing', 1]]);
+    expect(d.unwrapIdKeyed({ evil: { answer: 'x' } }, ids)).toEqual({ evil: { answer: 'x' } });
+    expect(d.unwrapIdKeyed({ billing: 'yes' }, ids)).toEqual({ billing: 'yes' });
+    expect(d.CHAT_JSON_SYSTEM).toContain('{"answers": [');
+  });
+
   it('extract without quotes reports confidence as notStatedP', () => {
     const a = d.toTypedAnswer(REQ.questions[3], { id: 'amount', answer: 'not stated', confidence: 0.85, quotes: [] }, STATE);
     expect(a).toEqual({ id: 'amount', type: 'extract', spans: [], notStatedP: 0.85 });
@@ -180,5 +198,34 @@ describe('getDecisionProvider', () => {
     vi.useRealTimers();
     expect(r.engine).toBe('chat-json');
     expect(inception.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('skips Decide for the cooldown after a failure, then tries it again', async () => {
+    let t = 1_000_000;
+    const decide = { engine: 'decide' as const, ask: vi.fn().mockRejectedValue(new UpstreamError('Decision service timed out.', 504, 'upstream_504')) };
+    const answer = { engine: 'chat-json' as const, answers: [], ms: 1 };
+    const fallback = { engine: 'chat-json' as const, ask: vi.fn().mockResolvedValue(answer) };
+    const p = new d.DecideWithFallback(decide, fallback, () => t);
+    const req = { state: 's', questions: [REQ.questions[0]] };
+    await expect(p.ask(req)).resolves.toBe(answer);
+    t += d.DECIDE_COOLDOWN_MS - 1;
+    await p.ask(req);
+    expect(decide.ask).toHaveBeenCalledTimes(1);
+    expect(fallback.ask).toHaveBeenCalledTimes(2);
+    t += 1;
+    decide.ask.mockResolvedValueOnce({ engine: 'decide', answers: [], ms: 1 });
+    await expect(p.ask(req)).resolves.toMatchObject({ engine: 'decide' });
+    expect(decide.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not trip the breaker on a caller error', async () => {
+    const bad = Object.assign(new UpstreamError('bad', 400, 'bad_request'), { code: 'bad_request' });
+    const decide = { engine: 'decide' as const, ask: vi.fn().mockRejectedValueOnce(bad).mockResolvedValue({ engine: 'decide', answers: [], ms: 1 }) };
+    const fallback = { engine: 'chat-json' as const, ask: vi.fn() };
+    const p = new d.DecideWithFallback(decide, fallback);
+    await expect(p.ask({ state: 's', questions: [REQ.questions[0]] })).rejects.toBe(bad);
+    await p.ask({ state: 's', questions: [REQ.questions[0]] });
+    expect(decide.ask).toHaveBeenCalledTimes(2);
+    expect(fallback.ask).not.toHaveBeenCalled();
   });
 });

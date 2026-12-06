@@ -58,6 +58,18 @@ export const KB_BUCKETS = {
   call: { capacity: 30, refillPerSec: 3 },
 } as const satisfies Record<string, BucketSpec>;
 
+/**
+ * Operator override for self-hosted batch work (benchmarks): KB_RATE_SCALE=N
+ * multiplies burst and refill of both buckets. It only ever raises the
+ * limits (values below 1 or invalid are ignored) and is capped at 1000.
+ */
+export function kbBucket(scope: keyof typeof KB_BUCKETS): BucketSpec {
+  const base = KB_BUCKETS[scope];
+  const raw = Number(process.env.KB_RATE_SCALE);
+  const scale = Number.isFinite(raw) && raw > 1 ? Math.min(raw, 1000) : 1;
+  return scale === 1 ? base : { capacity: base.capacity * scale, refillPerSec: base.refillPerSec * scale };
+}
+
 const buckets = new Map<string, { tokens: number; at: number }>();
 const MAX_BUCKETS = 10_000;
 
@@ -258,7 +270,8 @@ export async function guardKbRequest<T>(
 ): Promise<{ ok: true; body: T } | { ok: false; response: Response }> {
   if (!isAllowedOrigin(req)) return { ok: false, response: kbError('Forbidden origin.', 403) };
   const key = `kb:${scope}:${clientIp(req)}`;
-  const first = takeTokens(key, KB_BUCKETS[scope]);
+  const spec = kbBucket(scope);
+  const first = takeTokens(key, spec);
   if (!first.ok) return { ok: false, response: rateLimited(first.retryAfterMs) };
 
   const raw = await readCappedJson(req, BODY_CAPS[scope]);
@@ -271,7 +284,7 @@ export async function guardKbRequest<T>(
   }
   const extra = Math.max(0, cost(parsed.data) - 1);
   if (extra > 0) {
-    const more = takeTokens(key, KB_BUCKETS[scope], extra);
+    const more = takeTokens(key, spec, extra);
     if (!more.ok) return { ok: false, response: rateLimited(more.retryAfterMs) };
   }
   return { ok: true, body: parsed.data };

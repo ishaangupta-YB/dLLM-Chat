@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerMatches, bootstrapCI, evidenceF1, normalizeAnswer, quantile, scoreItem, summarize } from '../eval/score';
+import { answerMatches, bootstrapCI, evidenceF1, isAbstention, normalizeAnswer, quantile, scoreItem, summarize, tokenF1, wilsonCI } from '../eval/score';
 import type { EvalItem, EvalResult } from '../eval/types';
 import type { KbCitation } from '@/lib/kb/contracts';
 
@@ -81,7 +81,63 @@ describe('scoreItem', () => {
   });
 });
 
+describe('tokenF1 / answerF1', () => {
+  it('follows the SQuAD/HotpotQA definition', () => {
+    expect(tokenF1('the Eiffel Tower', 'Eiffel Tower')).toBe(1);
+    // 2 of 4 predicted tokens overlap the 2 gold tokens: P=0.5, R=1, F1=2/3.
+    expect(tokenF1('Eiffel Tower in Paris', 'Eiffel Tower')).toBeCloseTo(2 / 3, 10);
+    expect(tokenF1('cat', 'dog')).toBe(0);
+    // yes/no only match exactly.
+    expect(tokenF1('yes', 'yes')).toBe(1);
+    expect(tokenF1('yes they did', 'yes')).toBe(0);
+  });
+  it('strips citation tokens and takes the best gold answer', () => {
+    const item: EvalItem = { id: 'q1', question: '?', answers: ['nothing', '$4.2 million'] };
+    const s = scoreItem(item, result({ answer: '$4.2 million \\[1\\] [c2]' }));
+    expect(s.answerF1).toBe(1);
+  });
+});
+
+describe('cited gold-doc recall', () => {
+  it('counts gold docs that a supporting exact citation points into', () => {
+    const item: EvalItem = { id: 'q1', question: '?', answers: ['$4.2 million'], goldDocs: ['a.md', 'b.md'] };
+    expect(scoreItem(item, result()).citedDocRecall).toBe(0.5);
+    const both = result({ citations: [cite(), cite({ n: 2, docName: 'b.md' })] });
+    expect(scoreItem(item, both).citedDocRecall).toBe(1);
+    const unsupported = result({ citations: [cite({ verdict: 'unsupported' })] });
+    expect(scoreItem(item, unsupported).citedDocRecall).toBe(0);
+    expect(scoreItem({ ...item, goldDocs: undefined }, result()).citedDocRecall).toBeNull();
+  });
+});
+
+describe('isAbstention', () => {
+  it('recognises common ways of declining', () => {
+    for (const answer of [
+      'I reviewed the handbook [1] and the notes [2]; none contain a policy on remote work from abroad.',
+      'None of the documents mention a refund window.',
+      'The termination fee is not mentioned in the contract.',
+      'No information about the CFO was found in the library.',
+      'Insufficient information.',
+      "I couldn't find support for an answer in the selected documents.",
+    ])
+      expect(isAbstention(result({ answer, status: 'partial' })), answer).toBe(true);
+  });
+  it('does not flag answers that merely contain negations', () => {
+    for (const answer of ['The fee is 5% and is not refundable [1].', 'Revenue was $4.2 million [1]; none of it came from Asia.'])
+      expect(isAbstention(result({ answer })), answer).toBe(false);
+  });
+});
+
 describe('summary statistics', () => {
+  it('computes Wilson intervals', () => {
+    // Reference: statsmodels proportion_confint(8, 10, method="wilson") = (0.4902, 0.9433).
+    const [lo, hi] = wilsonCI(8, 10);
+    expect(lo).toBeCloseTo(0.4902, 4);
+    expect(hi).toBeCloseTo(0.9433, 4);
+    expect(wilsonCI(0, 5)[0]).toBe(0);
+    expect(wilsonCI(5, 5)[1]).toBe(1);
+  });
+
   it('computes quantiles and a deterministic bootstrap interval', () => {
     expect(quantile([1, 2, 3, 4], 0.5)).toBe(2.5);
     const ci = bootstrapCI([0, 1, 1, 1]);

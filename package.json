@@ -12,7 +12,7 @@
     "test:e2e": "playwright test --trace off",
     "templates:build": "node --experimental-strip-types scripts/build-templates.ts",
     "eval": "vite-node --config vitest.config.ts scripts/kb-eval/run.ts --",
-    "eval:replay": "vite-node --config vitest.config.ts scripts/kb-eval/run.ts -- --set tests/eval/sets/smoke.json --mode replay --model mercury-3 --effort low --min-grounded 0.9",
+    "eval:replay": "vite-node --config vitest.config.ts scripts/kb-eval/run.ts -- --set tests/eval/sets/smoke.json --mode replay --model mercury-3 --effort low --embed off --min-grounded 0.9",
     "postinstall": "node scripts/copy-ort.mjs",
     "predev": "node scripts/copy-ort.mjs",
     "prebuild": "node scripts/copy-ort.mjs"

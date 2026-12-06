@@ -331,6 +331,8 @@ export interface JsonOptions<T> {
   name?: string;
   /** Extra validation after the schema check; throw to trigger the repair. */
   validate?: JsonValidator<T>;
+  /** Reshape the parsed value before the schema check (e.g. rewrap a near-miss shape). */
+  preprocess?: (value: unknown) => unknown;
 }
 
 /**
@@ -342,7 +344,8 @@ export interface JsonOptions<T> {
 export async function completeJson<T = unknown>(req: Omit<CompleteRequest, 'responseFormat'>, opts: JsonOptions<T> = {}): Promise<StepResult & { json: T }> {
   const schemaCheck = opts.schema ? validatorFromJsonSchema(opts.schema) : (v: unknown) => v;
   const check = (text: string): T => {
-    const value = schemaCheck(parseModelJson(text));
+    const parsed = parseModelJson(text);
+    const value = schemaCheck(opts.preprocess ? opts.preprocess(parsed) : parsed);
     return opts.validate ? opts.validate(value) : (value as T);
   };
   const responseFormat: ChatRequest['responseFormat'] = opts.schema

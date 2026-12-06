@@ -1,0 +1,387 @@
+{
+ "set": "financebench",
+ "source": "PatronusAI/financebench financebench_merged.jsonl revision=e04404e3a97f69f79c14d42f24981a1c9c3bcd18 (open-source 150) + PDFs from github.com/patronus-ai/financebench pdfs/; seed 2026",
+ "seed": 2026,
+ "built_at": "2026-12-06T10:40:38Z",
+ "counts": {
+  "items": 60,
+  "dev": 20,
+  "test": 40,
+  "by_type": {
+   "domain-relevant": {
+    "dev": 7,
+    "test": 13
+   },
+   "metrics-generated": {
+    "dev": 7,
+    "test": 13
+   },
+   "novel-generated": {
+    "dev": 6,
+    "test": 14
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "financebench-01148",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00746",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00956",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00790",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00735",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00552",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00678",
+   "split": "dev",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-01254",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00995",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00215",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00917",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00711",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00070",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-01319",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00684",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00080",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-01346",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00685",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00521",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-00476",
+   "split": "test",
+   "type": "domain-relevant"
+  },
+  {
+   "id": "financebench-02608",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03282",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03856",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-10136",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-02987",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-04700",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03531",
+   "split": "dev",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-04103",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03473",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03838",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-10499",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03718",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03620",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-06272",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-04254",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-10420",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-07507",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-07661",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03882",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-03849",
+   "split": "test",
+   "type": "metrics-generated"
+  },
+  {
+   "id": "financebench-01911",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00724",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00705",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-01487",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00585",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-02049",
+   "split": "dev",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-01930",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-01858",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00407",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-01936",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-01482",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-02416",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00460",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00382",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00882",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-02024",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00605",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00601",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00394",
+   "split": "test",
+   "type": "novel-generated"
+  },
+  {
+   "id": "financebench-00822",
+   "split": "test",
+   "type": "novel-generated"
+  }
+ ],
+ "notes": "Candidates = the 150 open questions whose PDF downloaded (<=60 MB); stratified by question_type (metrics-generated/domain-relevant/novel-generated), largest-remainder allocation, seeded shuffle random.Random(2026). Item id = financebench-<5-digit id>. PDFs of documents not needed by sampled questions are deleted after sampling.",
+ "stats": {
+  "pdfs": 49,
+  "pdf_bytes_total": 101743684,
+  "pdf_bytes_max": 9485744,
+  "evidence_total": 77,
+  "evidence_in_pdftotext_whitespace_normalised": 21
+ },
+ "docs_not_downloaded": {},
+ "pdf_docs": [
+  "3M_2023Q2_10Q",
+  "ACTIVISIONBLIZZARD_2019_10K",
+  "ADOBE_2016_10K",
+  "ADOBE_2017_10K",
+  "AES_2022_10K",
+  "AMCOR_2020_10K",
+  "AMCOR_2023Q2_10Q",
+  "AMCOR_2023Q4_EARNINGS",
+  "AMCOR_2023_10K",
+  "AMD_2022_10K",
+  "AMERICANEXPRESS_2022_10K",
+  "AMERICANWATERWORKS_2021_10K",
+  "AMERICANWATERWORKS_2022_10K",
+  "BESTBUY_2017_10K",
+  "BESTBUY_2023_10K",
+  "BESTBUY_2024Q2_10Q",
+  "BLOCK_2020_10K",
+  "BOEING_2022_10K",
+  "COCACOLA_2017_10K",
+  "COCACOLA_2022_10K",
+  "CORNING_2022_10K",
+  "CVSHEALTH_2022_10K",
+  "FOOTLOCKER_2022_8K_dated-2022-05-20",
+  "GENERALMILLS_2019_10K",
+  "GENERALMILLS_2022_10K",
+  "JOHNSON_JOHNSON_2022_10K",
+  "JOHNSON_JOHNSON_2023Q2_EARNINGS",
+  "JPMORGAN_2022Q2_10Q",
+  "JPMORGAN_2023Q2_10Q",
+  "KRAFTHEINZ_2019_10K",
+  "LOCKHEEDMARTIN_2022_10K",
+  "MGMRESORTS_2020_10K",
+  "MGMRESORTS_2022Q4_EARNINGS",
+  "MGMRESORTS_2022_10K",
+  "MGMRESORTS_2023Q2_10Q",
+  "MICROSOFT_2016_10K",
+  "MICROSOFT_2023_10K",
+  "NETFLIX_2017_10K",
+  "NIKE_2019_10K",
+  "PAYPAL_2022_10K",
+  "PEPSICO_2022_10K",
+  "PEPSICO_2023_8K_dated-2023-05-05",
+  "PEPSICO_2023_8K_dated-2023-05-30",
+  "PFIZER_2021_10K",
+  "Pfizer_2023Q2_10Q",
+  "ULTABEAUTY_2023Q4_EARNINGS",
+  "ULTABEAUTY_2023_10K",
+  "VERIZON_2021_10K",
+  "VERIZON_2022_10K"
+ ]
+}

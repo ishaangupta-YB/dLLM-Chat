@@ -1,0 +1,533 @@
+{
+ "set": "ragbench-techqa",
+ "source": "galileo-ai/ragbench config=techqa split=test revision=97808f3e5fd16ede40bbff6c2949af8139b2eb7b; seed 2026",
+ "seed": 2026,
+ "built_at": "2026-12-06T10:40:58Z",
+ "counts": {
+  "items": 100,
+  "dev": 30,
+  "test": 70,
+  "by_type": {
+   "adherent": {
+    "dev": 17,
+    "test": 41
+   },
+   "not-adherent": {
+    "dev": 13,
+    "test": 29
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q039#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q230",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q166#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q035#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q097#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q081#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q180",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q294",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q147",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q084#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q236#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q134#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q153",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q017#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q084",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q065#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q072#2",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q210",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q014",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q134",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q129#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q115#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q300#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q013#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q062#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q194",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q206",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q292#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q308",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q304",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q022#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q307#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q012",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q305",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q077",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q014#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q304#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q021",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q158#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q230#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q051#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q030#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q066",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q249",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q308#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q044#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q019#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q092",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q186",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q162",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q074",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q073",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q188#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q182#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q290#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q290",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q282",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q172#2",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q162#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q252",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q181",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q143",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q283#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q305#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q284",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q241",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q022",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q239#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q297#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q186#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q174#2",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q093#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q271",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q251",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q069#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q199",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q101",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q163",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q105#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q115",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q252#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q243#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q065",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q236",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q205",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q072",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q069",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q020",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q267#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q097",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q168",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q007#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q033",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q280#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q217#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q137",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q077#2",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q285",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q018",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-techqa-techqa_DEV_Q059#2",
+   "split": "test",
+   "type": "not-adherent"
+  }
+ ],
+ "notes": "galileo-ai/ragbench test split; 100 sampled stratified by the annotator adherence_score (adherent / not-adherent), largest-remainder allocation, seeded shuffle random.Random(2026); 30 dev / 70 test. No gold answer exists: answers=[] and tag judge-only; meta.reference_response is the original LLM response (NOT a gold answer). Item id = ragbench-<sub>-<dataset id> (suffix #n for repeated ids).",
+ "stats": {
+  "docs": {
+   "docs": 500,
+   "total_chars": 1874972,
+   "p50": 3239,
+   "p95": 8104,
+   "max": 31945
+  }
+ }
+}

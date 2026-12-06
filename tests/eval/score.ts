@@ -50,7 +50,31 @@ export function evidenceF1(cited: readonly string[], gold: readonly string[]): n
   return (2 * precision * recall) / (precision + recall);
 }
 
-const ABSTAIN = /\b(not (found|stated|specified|mentioned|covered|addressed|in the (documents?|sources?|library))|no (information|mention|evidence|policy|data|details?) (on|about|regarding|for|of)|cannot (find|answer|determine)|can't (find|answer)|couldn't find|could not find|unable to (find|answer|determine)|(do|does|did) not (say|mention|contain|include|cover|address|state|specify|describe|provide))\b/i;
+/** SQuAD/HotpotQA token F1 of a prediction against one gold answer (normalised tokens, multiset overlap). */
+export function tokenF1(prediction: string, gold: string): number {
+  const p = normalizeAnswer(prediction).split(' ').filter(Boolean);
+  const g = normalizeAnswer(gold).split(' ').filter(Boolean);
+  if (!p.length || !g.length) return p.length === g.length ? 1 : 0;
+  // HotpotQA: yes/no/noanswer golds only match exactly.
+  const special = new Set(['yes', 'no', 'noanswer']);
+  if ((g.length === 1 && special.has(g[0])) || (p.length === 1 && special.has(p[0]))) return p.join(' ') === g.join(' ') ? 1 : 0;
+  const counts = new Map<string, number>();
+  for (const t of g) counts.set(t, (counts.get(t) ?? 0) + 1);
+  let overlap = 0;
+  for (const t of p) {
+    const c = counts.get(t) ?? 0;
+    if (c > 0) {
+      overlap++;
+      counts.set(t, c - 1);
+    }
+  }
+  if (!overlap) return 0;
+  const precision = overlap / p.length;
+  const recall = overlap / g.length;
+  return (2 * precision * recall) / (precision + recall);
+}
+
+const ABSTAIN = /\b(not (found|stated|specified|mentioned|covered|addressed|in the (documents?|sources?|library))|no (information|mention|evidence|policy|data|details?) (on|about|regarding|for|of)|cannot (find|answer|determine)|can't (find|answer)|couldn't find|could not find|unable to (find|answer|determine)|(do|does|did) not (say|mention|contain|include|cover|address|state|specify|describe|provide))\b|\b(none|neither) of (them|these|those|the (documents?|sources?|files?|passages?))\b[^.]{0,60}\b(contains?|mentions?|address(es)?|covers?|includes?|states?|specif(y|ies)|describes?|provides?|says?)\b|\bnone (contains?|mentions?|address(es)?|covers?|includes?|states?|specif(y|ies)|describes?|provides?|says?)\b|\b(isn't|is not|wasn't|was not|aren't|are not) (mentioned|stated|specified|covered|addressed|described|provided|included|found|available)\b(?! (?:as|in addition|alongside))|\bno (relevant |such |specific )?(information|mention|evidence|policy|data|details?|record)\b[^.]{0,40}\b(was|were|is|are|could be) (found|available|given|provided)\b|\binsufficient information\b/i;
 
 export function isAbstention(r: EvalResult): boolean {
   return r.status === 'abstained' || r.status === 'refused' || ABSTAIN.test(r.answer);
@@ -81,6 +105,8 @@ export function scoreItem(item: EvalItem, r: EvalResult, docText?: (docName: str
   const grounded = unanswerable
     ? correct
     : correct && supporting.some((c) => (gold.length ? overlapsGold(c.quote) : true));
+  const goldDocs = item.goldDocs ?? [];
+  const citedDocs = new Set(supporting.map((c) => c.docName));
   return {
     id: item.id,
     correct,
@@ -90,6 +116,8 @@ export function scoreItem(item: EvalItem, r: EvalResult, docText?: (docName: str
     citationExact: exact.length,
     citationTotal: r.citations.length,
     evidenceF1: gold.length && !unanswerable ? evidenceF1(r.citations.map((c) => c.quote), gold) : null,
+    citedDocRecall: goldDocs.length && !unanswerable ? goldDocs.filter((d) => citedDocs.has(d)).length / goldDocs.length : null,
+    answerF1: unanswerable || !item.answers.length ? null : Math.max(...item.answers.map((a) => tokenF1(r.answer.replace(/\\?\[(?:c?\d+)\\?\]/g, ' '), a))),
   };
 }
 
@@ -119,9 +147,24 @@ export function bootstrapCI(xs: readonly number[], iterations = 1000, seed = 7):
   return [quantile(means, 0.025), quantile(means, 0.975)];
 }
 
+/** Wilson score 95% interval for a proportion k/n (well-behaved at 0 and 1, unlike the bootstrap). */
+export function wilsonCI(k: number, n: number, z = 1.959963984540054): [number, number] {
+  if (!n) return [NaN, NaN];
+  const p = k / n;
+  const den = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / den;
+  const half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / den;
+  return [Math.max(0, centre - half), Math.min(1, centre + half)];
+}
+
 export interface Summary {
   n: number;
   accuracy: number;
+  /** Wilson 95% intervals. */
+  accuracyWilson: [number, number];
+  groundedWilson: [number, number];
+  meanAnswerF1: number | null;
+  meanCitedDocRecall: number | null;
   groundedAccuracy: number;
   groundedCI: [number, number];
   citationExactRate: number;
@@ -147,12 +190,20 @@ export function summarize(scores: readonly ItemScore[], results: readonly EvalRe
   const abst = scores.filter((s) => s.abstained);
   const unans = scores.filter((s) => s.unanswerable);
   const f1s = scores.map((s) => s.evidenceF1).filter((x): x is number => x !== null);
+  const aF1 = scores.map((s) => s.answerF1).filter((x): x is number => x != null);
+  const docRecall = scores.map((s) => s.citedDocRecall).filter((x): x is number => x != null);
+  const nCorrect = scores.filter((s) => s.correct).length;
+  const nGrounded = scores.filter((s) => s.grounded).length;
   const ms = results.map((r) => r.ms);
   const stoppedBy: Record<string, number> = {};
   for (const r of results) stoppedBy[r.stoppedBy] = (stoppedBy[r.stoppedBy] ?? 0) + 1;
   return {
     n,
     accuracy: mean(scores.map((s) => (s.correct ? 1 : 0))),
+    accuracyWilson: wilsonCI(nCorrect, n),
+    groundedWilson: wilsonCI(nGrounded, n),
+    meanAnswerF1: aF1.length ? mean(aF1) : null,
+    meanCitedDocRecall: docRecall.length ? mean(docRecall) : null,
     groundedAccuracy: mean(grounded),
     groundedCI: bootstrapCI(grounded),
     citationExactRate: cites ? exact / cites : NaN,

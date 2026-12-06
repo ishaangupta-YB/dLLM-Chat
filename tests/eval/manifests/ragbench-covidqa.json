@@ -1,0 +1,533 @@
+{
+ "set": "ragbench-covidqa",
+ "source": "galileo-ai/ragbench config=covidqa split=test revision=97808f3e5fd16ede40bbff6c2949af8139b2eb7b; seed 2026",
+ "seed": 2026,
+ "built_at": "2026-12-06T10:40:58Z",
+ "counts": {
+  "items": 100,
+  "dev": 30,
+  "test": 70,
+  "by_type": {
+   "adherent": {
+    "dev": 25,
+    "test": 59
+   },
+   "not-adherent": {
+    "dev": 5,
+    "test": 11
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "ragbench-covidqa-740",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1085",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-119",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-761",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1261",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-67",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-929",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1077",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-217",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1247",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-540",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1031",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1238",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-447",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1304",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1345",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1580",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-721",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1718",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1109",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-995",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-152",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1117",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1089",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1281",
+   "split": "dev",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-666",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1102",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1255",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1748",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-210",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-363",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1271",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-997",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1091",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-706",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1223",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-586",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-867",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-708",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-736",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-729",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-69",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1257",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1107",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-546",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-834",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-25",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1047",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-429",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1611",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1354",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-88",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-383",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-790",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1530",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-991",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-305",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-468",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1037",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-875",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1616",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-855",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1070",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1391",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1165",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1615",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1301",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1650",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-226",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1069",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-277",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1400",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-657",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-517",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-906",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-585",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1412",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-495",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-674",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1251",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-569",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-215",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-843",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-267",
+   "split": "test",
+   "type": "adherent"
+  },
+  {
+   "id": "ragbench-covidqa-331",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-269",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1495",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-724",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1081",
+   "split": "dev",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-366",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1560",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1726",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1585",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-166",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-330",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1135",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1042",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-204",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1475",
+   "split": "test",
+   "type": "not-adherent"
+  },
+  {
+   "id": "ragbench-covidqa-1097",
+   "split": "test",
+   "type": "not-adherent"
+  }
+ ],
+ "notes": "galileo-ai/ragbench test split; 100 sampled stratified by the annotator adherence_score (adherent / not-adherent), largest-remainder allocation, seeded shuffle random.Random(2026); 30 dev / 70 test. No gold answer exists: answers=[] and tag judge-only; meta.reference_response is the original LLM response (NOT a gold answer). Item id = ragbench-<sub>-<dataset id> (suffix #n for repeated ids).",
+ "stats": {
+  "docs": {
+   "docs": 400,
+   "total_chars": 230687,
+   "p50": 673,
+   "p95": 818,
+   "max": 900
+  }
+ }
+}

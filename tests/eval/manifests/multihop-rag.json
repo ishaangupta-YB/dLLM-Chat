@@ -1,0 +1,1546 @@
+{
+ "set": "multihop-rag",
+ "source": "yixuantt/MultiHopRAG corpus.json + MultiHopRAG.json revision=71ac0d0bd1f951d2d6b70311f7d2ae404e1ffa82; seed 2026",
+ "seed": 2026,
+ "built_at": "2026-12-06T10:36:27Z",
+ "counts": {
+  "items": 300,
+  "dev": 100,
+  "test": 200,
+  "by_type": {
+   "comparison": {
+    "dev": 33,
+    "test": 68
+   },
+   "inference": {
+    "dev": 32,
+    "test": 64
+   },
+   "null": {
+    "dev": 12,
+    "test": 23
+   },
+   "temporal": {
+    "dev": 23,
+    "test": 45
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "multihop-1874",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0059",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1154",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1857",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1944",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1051",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0621",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0547",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0365",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0458",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0784",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0912",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2545",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1268",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2295",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2468",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1827",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1057",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1889",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1948",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2052",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0320",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1920",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0306",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1848",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1731",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0366",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0766",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0173",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0880",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2251",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0367",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2133",
+   "split": "dev",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1420",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0370",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2206",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1303",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1205",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2345",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1708",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0444",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1388",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2311",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2210",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0454",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2284",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2214",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0151",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2317",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1584",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0089",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0007",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0218",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1711",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2188",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1172",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0791",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1662",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0564",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1769",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2397",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1974",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1510",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0905",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0957",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2385",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1047",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0351",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1637",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2380",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0727",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0194",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0364",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2276",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2424",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2037",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0295",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0313",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0437",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2028",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1214",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1178",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1683",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1439",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1802",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1650",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0976",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1631",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0430",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2543",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0166",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0132",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0851",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2119",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1677",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1022",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1846",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0805",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-0899",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2047",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-2170",
+   "split": "test",
+   "type": "comparison"
+  },
+  {
+   "id": "multihop-1370",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2280",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0262",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0994",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1956",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1250",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0543",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0152",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0077",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0387",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0067",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2048",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0289",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1166",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2240",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0515",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0768",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0765",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0594",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0135",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1939",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2268",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2395",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2199",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0793",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0571",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0329",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0064",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1601",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2149",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2106",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0995",
+   "split": "dev",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2429",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1113",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1652",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0203",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1947",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0829",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1904",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1817",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2373",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1191",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0613",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1192",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2307",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0108",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1063",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1292",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1641",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1329",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0697",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2459",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0670",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2201",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1807",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1890",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0032",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2137",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1056",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0022",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0873",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2403",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0482",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0316",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0484",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1615",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2400",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2505",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1997",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2512",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0632",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0718",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1264",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1171",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0781",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0431",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0322",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2234",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1968",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1972",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1943",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0256",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0487",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2156",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2250",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0274",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1112",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2177",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1856",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1734",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-2389",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1357",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1289",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0598",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1381",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-1687",
+   "split": "test",
+   "type": "inference"
+  },
+  {
+   "id": "multihop-0569",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-2354",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0110",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0803",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1240",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1464",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0667",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1152",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0656",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0486",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1676",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0729",
+   "split": "dev",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1773",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0160",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1012",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1513",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0576",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-2479",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0778",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1879",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1344",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0973",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1163",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0875",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1772",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1878",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-2386",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0578",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1457",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0741",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0685",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-2337",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1257",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-0624",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-2067",
+   "split": "test",
+   "type": "null"
+  },
+  {
+   "id": "multihop-1670",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1103",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0795",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0053",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1669",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1188",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2362",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0272",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1590",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2534",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0273",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1182",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2244",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1160",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0903",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2002",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0983",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0141",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0931",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0666",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1217",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2339",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2155",
+   "split": "dev",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1435",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0701",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2126",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1748",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0684",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0257",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1209",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0831",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0513",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2123",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2136",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1727",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1230",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1393",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2324",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0380",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1623",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0414",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0573",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0453",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1378",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0146",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1529",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1780",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0751",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1690",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2087",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1692",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0859",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0952",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2098",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2115",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2524",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2329",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0181",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1841",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1945",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2438",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0360",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2461",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0217",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-1073",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0982",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-2148",
+   "split": "test",
+   "type": "temporal"
+  },
+  {
+   "id": "multihop-0299",
+   "split": "test",
+   "type": "temporal"
+  }
+ ],
+ "notes": "Stratified by question_type (inference/comparison/temporal/null); ids are the 0-based index into MultiHopRAG.json at the pinned revision (the dataset has no ids); largest-remainder allocation; seeded shuffle random.Random(2026).",
+ "stats": {
+  "corpus": {
+   "docs": 609,
+   "total_chars": 6399795,
+   "p50": 8007,
+   "p95": 23106,
+   "max": 71162
+  },
+  "evidence": {
+   "evidence_total": 721,
+   "evidence_verbatim": 721
+  },
+  "goldDocs_per_item_mean": 2.63
+ }
+}
