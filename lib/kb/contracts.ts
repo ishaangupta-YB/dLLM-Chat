@@ -282,6 +282,8 @@ export const KB_LIMITS = {
   decideStateChars: 120_000,
   decideQuestions: 32,
   maxCompletionTokens: 16_384,
+  /** Upper bound of KbService.list({limit}); the agent lists its whole scope with it. */
+  listDocs: 100_000,
 } as const;
 
 // ---- Agent (lib/kb/agent/**, lib/kb/rlm/**) ------------------------------

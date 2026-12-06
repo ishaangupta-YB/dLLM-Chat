@@ -51,6 +51,35 @@ export function g2Local(question: string, docs: readonly DocSummary[], k = 8): {
   return { docIds: hits.map((h) => h.docId), allDocs: false, reason: 'Best title/summary matches.' };
 }
 
+/**
+ * The `max` docs most relevant to the question by BM25 over name, title and
+ * summary, in rank order, padded with the rest in their original order. A
+ * library no larger than `max` is returned unchanged. Used to build gate
+ * catalogs: showing a model the first N docs by name is useless once the
+ * library is larger than N.
+ */
+export function rankDocsForQuestion(question: string, docs: readonly DocSummary[], max: number): DocSummary[] {
+  if (docs.length <= max) return [...docs];
+  const index = new Bm25Index();
+  for (const d of docs) {
+    const text = `${d.name} ${d.title ?? ''} ${d.summary ?? ''}`;
+    index.add(d.docId, [{ id: 'meta', start: 0, end: text.length, text }]);
+  }
+  const byId = new Map(docs.map((d) => [d.docId, d]));
+  const out: DocSummary[] = [];
+  const seen = new Set<string>();
+  for (const h of index.search(question, { k: max })) {
+    if (seen.has(h.docId)) continue;
+    seen.add(h.docId);
+    out.push(byId.get(h.docId)!);
+  }
+  for (const d of docs) {
+    if (out.length >= max) break;
+    if (!seen.has(d.docId)) out.push(d);
+  }
+  return out;
+}
+
 // ---- G3 ---------------------------------------------------------------------
 export function extractKeywords(question: string, max = 8): string[] {
   const out: string[] = [];

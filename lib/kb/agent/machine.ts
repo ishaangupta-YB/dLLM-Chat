@@ -18,6 +18,7 @@ import type { ProviderId } from '@/lib/ai/types';
 import type { ReasoningEffort } from '@/lib/types';
 import {
   DEEP_BUDGETS,
+  KB_LIMITS,
   LOOKUP_BUDGETS,
   type AgentState,
   type DocSummary,
@@ -260,7 +261,9 @@ export class KbAgentMachine {
       };
 
       await o.service.setScope(o.collectionIds);
-      const docs: DocSummary[] = await o.service.list({ limit: 1000 });
+      // The whole scope: the sandbox's kb.* calls are restricted to these ids, so a
+      // short list here would silently hide documents (it was capped at 1,000).
+      const docs: DocSummary[] = await o.service.list({ limit: KB_LIMITS.listDocs });
 
       // ---- PRECHECK: G0 ∥ G1 ----------------------------------------------------------
       let question = o.question;

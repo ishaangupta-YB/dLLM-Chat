@@ -22,6 +22,7 @@ import type {
   SearchOptions,
   SpanText,
 } from '../contracts';
+import { KB_LIMITS } from '../contracts';
 import type { Embedder } from '../embed/types';
 import { Bm25Index, type Bm25Hit } from '../index/bm25';
 import { reciprocalRankFusion } from '../index/fusion';
@@ -548,7 +549,8 @@ export function createKbService(store: KbStore, opts: KbServiceOptions = {}): Lo
 
     async list(o = {}) {
       await sync();
-      const limit = clampInt('list', 'limit', o.limit, 100, 1, 1000);
+      // Agents read the whole scope through this (KB_LIMITS.listDocs); kb.list() in the sandbox has its own smaller cap.
+      const limit = clampInt('list', 'limit', o.limit, 100, 1, KB_LIMITS.listDocs);
       const filter = o.filter != null ? foldText(String(o.filter)).trim() : '';
       const out: DocSummary[] = [];
       const sorted = [...docs.values()].sort((a, b) => {

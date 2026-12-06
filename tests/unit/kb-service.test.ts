@@ -395,3 +395,18 @@ describe('KbService over the WS-B memory store', () => {
     expect((await kb.list()).map((d) => d.docId)).not.toContain('deck');
   });
 });
+
+describe('list over large libraries', () => {
+  it('lists more than 1,000 docs when asked (the agent scopes kb.* to this list)', async () => {
+    const { createTestStore, addDoc } = await import('./kb-service-helpers');
+    const { createKbService } = await import('@/lib/kb/service/kb-service');
+    const store = createTestStore();
+    for (let i = 0; i < 1500; i++) await addDoc(store, { id: `d${i}`, name: `doc ${String(i).padStart(4, '0')}.md`, blocks: [{ kind: 'paragraph', text: i === 1400 ? 'The Enormous Radio is a short story.' : `filler ${i}` }] });
+    const svc = createKbService(store);
+    await svc.setScope(['c1']);
+    expect(await svc.list({ limit: 100_000 })).toHaveLength(1500);
+    expect(await svc.list()).toHaveLength(100);
+    expect((await svc.grep('Enormous Radio')).map((h) => h.docId)).toEqual(['d1400']);
+    svc.dispose();
+  });
+});

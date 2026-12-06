@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOOKUP_BUDGETS, type DocSummary, type KbAgentEvent, type KbCallRequest, type KbCallResponse } from '@/lib/kb/contracts';
 import { g0Policy, g1Route, g2Scope, g3Decompose, g9Verify, g11Injection, g12Stuck, type GateContext } from '@/lib/kb/decide/gates';
-import { extractKeywords, g1Local, g2Local, g4Strategy, g9Local, g10Stop, g14Route, g15Effort } from '@/lib/kb/decide/local-rules';
+import { extractKeywords, g1Local, g2Local, g4Strategy, g9Local, g10Stop, g14Route, g15Effort, rankDocsForQuestion } from '@/lib/kb/decide/local-rules';
 import { MemoryStepCache } from '@/lib/kb/rlm/cache';
 import { BudgetLedger } from '@/lib/kb/rlm/ledger';
 import { scriptedGateway, type ScriptOptions } from './kb-agent-helpers';
@@ -82,6 +82,27 @@ describe('decision gates', () => {
     expect(r.engine).toBe('chat-json');
     const small = await g2Scope(c, 'q', docs.slice(0, 3));
     expect(small.fallback).toBe('skipped');
+  });
+
+  it('G2 shows the model the docs most relevant to the question when the library exceeds the catalog', async () => {
+    // 3,000 docs: alphabetically the target is far past the first 120.
+    const lib: DocSummary[] = Array.from({ length: 3000 }, (_, i) => ({ docId: `d${i}`, name: `A filler ${String(i).padStart(4, '0')}.md`, mime: 'text/markdown', format: 'markdown', chars: 100 }));
+    lib.push({ docId: 'target', name: 'The Enormous Radio.md', mime: 'text/markdown', format: 'markdown', chars: 100, summary: 'A short story by John Cheever.' });
+    let catalogText = '';
+    const { c } = ctx({
+      gate: (req) => {
+        catalogText = JSON.stringify(req);
+        return JSON.stringify({ docIds: ['target'], allDocs: false, reason: 'title match' });
+      },
+    });
+    const r = await g2Scope(c, 'Who wrote the short story "The Enormous Radio"?', lib);
+    expect(catalogText).toContain('The Enormous Radio');
+    expect(catalogText).toContain('more documents not listed');
+    expect(r.value.docIds).toEqual(['target']);
+    const ranked = rankDocsForQuestion('enormous radio', lib, 120);
+    expect(ranked).toHaveLength(120);
+    expect(ranked[0].docId).toBe('target');
+    expect(rankDocsForQuestion('q', lib.slice(0, 5), 120)).toHaveLength(5);
   });
 
   it('G3 decomposes compound questions and validates the schema', async () => {
